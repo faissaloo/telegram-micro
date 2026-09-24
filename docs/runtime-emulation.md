@@ -28,7 +28,7 @@ TELEGRAM_MICRO_RUNTIME_PROFILE=nokia-jrt ./scripts/run.sh
 
 For a direct SquirrelJME launch, add `-Xprofile:nokia-jrt` to `SQUIRRELJME_VM_ARGS`. If both are present, `TELEGRAM_MICRO_RUNTIME_PROFILE` is appended last and therefore wins. This selector changes emulator behavior only; it does not rewrite TelegramMicro's production JAR.
 
-The narrow C2-01 profile is based on the static [RM-722 firmware 11.40 evidence](firmware-evidence/rm722-v11.40.md). It exposes only the confirmed CLDC, MIDP, default-encoding, JTWI, and MSA-subset properties. Static firmware strings and product configuration do not establish exception ordering, limits, or MIDP-visible command behavior, so those surfaces remain ideal pending a physical probe.
+The narrow C2-01 profile is based on static firmware-confirmed device evidence, recorded with its provenance in the separate `c2-01-rom-lab` repository (`docs/firmware-evidence/rm722-v11.40.md`), which also holds the ROM-level emulation research. It exposes only the confirmed CLDC, MIDP, default-encoding, JTWI, and MSA-subset properties. Static firmware strings and product configuration do not establish exception ordering, limits, or MIDP-visible command behavior, so those surfaces remain ideal pending a physical probe.
 
 ## Ideal GCF boundary
 

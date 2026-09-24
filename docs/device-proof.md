@@ -8,7 +8,7 @@ Emulator tests protect correctness and regressions; they do not establish real h
 - SHA-256 of `bin/TelegramMicro.jar` and `bin/TelegramMicro.jad`.
 - JAR byte size and class count reported by `check-device-budget.sh`.
 - Phone model, firmware, reported Java runtime/platform properties, free storage, network type, and Java security prompts.
-- For RM-721/RM-722 firmware 11.40, compare the property and control transcript with the confirmed static [firmware evidence](firmware-evidence/rm722-v11.40.md).
+- For RM-721/RM-722 firmware 11.40, compare the property and control transcript with the confirmed static firmware evidence recorded in the separate `c2-01-rom-lab` repository (`docs/firmware-evidence/rm722-v11.40.md`).
 - Whether the account/state is fresh or restored.
 
 Keep this record outside Git if it contains account/device identifiers.

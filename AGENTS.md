@@ -33,6 +33,8 @@ Do not stop for a choice that can be resolved from local code, tests, references
 - `scripts`: the supported build, test, emulator, and verification interface.
 - `references/ps2`: local Telegram/MTProto reference library.
 - `references/squirreljme`: pinned patches required by the emulator workflow.
+- `c2-01-rom-lab` (separate repository): the ROM-level C2-01 firmware evidence
+  and QEMU research machine; not part of this build or its gates.
 - `.agents/skills`: focused repo-local agent workflows.
 - `docs/north-star.md`: product and architecture decision filter.
 - `docs/verification.md`: evidence lanes and operator-safe live validation.
@@ -111,6 +113,7 @@ For server-backed secondary lists such as search, declare query and result limit
 - Stop only the run associated with a known MCP port. `stop-emulator.sh --all` is an explicit emergency cleanup.
 - Select emulation with `TELEGRAM_MICRO_RUNTIME_PROFILE`; unknown IDs must fail before launch.
 - Treat every vendor profile as identity-only unless `docs/runtime-emulation.md` records a focused probe and authoritative device/runtime evidence. Never invent a quirk from brand folklore.
+- ROM-level (deep) C2-01 emulation is a separate project in the `c2-01-rom-lab` repository: it is not this emulator lane, and no gate here depends on it.
 
 ## Production and secret safety
 

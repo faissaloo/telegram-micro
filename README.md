@@ -110,6 +110,15 @@ TELEGRAM_MICRO_TEST_PHONE="$TEST_PHONE" \
 
 Sign-in stores reusable emulator state under its ignored evidence directory and prints `state_dir=...`. Follow-up restore/sync scripts require that directory through `TELEGRAM_MICRO_VALIDATE_STATE_DIR`; no personal account or state path is built in. Details and script effects are documented in [verification.md](docs/verification.md).
 
+## Related repository
+
+The ROM-level (deep) emulation work -- BB5/XSR firmware evidence, its
+machine-checked ledger, and the research-only QEMU `nokia-c2-01` machine --
+lives in the separate `c2-01-rom-lab` repository. Nothing there is required to
+build, test or release the MIDlet, and none of it is linked into the production
+JAR. Its firmware-derived device facts remain the static evidence behind the
+narrow `nokia-s40-pr9.1-rm72x-v11.40` runtime profile.
+
 ## Project guidance
 
 - [North star and decision rules](docs/north-star.md)
@@ -119,8 +128,6 @@ Sign-in stores reusable emulator state under its ignored evidence directory and 
 - [Telegram feature matrix](docs/telegram-feature-matrix.md)
 - [Keypad-first UX guidance](docs/ux-guidelines.md)
 - [J2ME runtime emulation and quirk evidence](docs/runtime-emulation.md)
-- [Nokia C2-01 RM-722 firmware 11.40 evidence](docs/firmware-evidence/rm722-v11.40.md)
-- [RAP3Gv4 QEMU deep-emulation research plan](docs/rap3gv4-qemu-plan.md)
 - [Release readiness and feature-completeness assessment](docs/release-readiness.md)
 - [Agent development contract](AGENTS.md)
 

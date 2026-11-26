@@ -55,6 +55,7 @@ Do not animate delivery indicators, stickers, emoji, or loading decoration. Pres
 - Label the chat scope, query, and retained/total result count; users should never have to infer whether a search is local, global, or still running.
 - Fetch only after the explicit `Search` action. Keep one small server page separate from cached history; do not build a resident local index.
 - Keep sender, compact preview/media label, and timestamp in every result row. Open longer detail through progressive disclosure.
+- Offer `Go to message` from result detail when the match is already in the current chat's history window. For older matches, keep the detail readable and explain why the context action is unavailable.
 - Make Back from the result page restore the current chat and its retained selection. Search results must not imply that history was viewed or mark messages read.
 - Distinguish `no matches` from `request failed`, retain the query after failure, and offer `Edit` and `Refresh` as constructive recovery actions.
 

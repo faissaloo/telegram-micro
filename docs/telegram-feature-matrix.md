@@ -62,7 +62,7 @@ Prefer work with high everyday frequency, recovery or compliance value, existing
 | Edit sent messages | live edits parsed; outbound edit absent | `later`; bounded text-only edit with preserved original timestamp. |
 | Local compose draft | `foundation` | Draft and reply/forward context survive interruption; a single in-flight job temporarily locks mutation to avoid duplicating the payload in Nokia-class RAM. |
 | Server-synced drafts | parsed/ignored | `later`; one bounded draft per retained dialog. |
-| Message search within a chat | `foundation` | Explicit `messages.search` only: query is capped at 48 characters, one server page is capped at 6 pooled rows, results remain ephemeral and separate from cached history, failure differs from zero matches, and Back restores the chat. Pagination/context fetch, live interoperability, and device proof remain. |
+| Message search within a chat | `foundation` | `messages.search` uses a 48-character query and 6 pooled ephemeral rows. Back preserves chat selection. `Go to message` focuses a same-peer match already in the recent history window without a fetch or read acknowledgement. Pagination, uncached context, and live/device proof remain. |
 | Global message search | absent | `later`; bounded server result page and clear scope label. |
 | Peer discovery/search | `foundation` | P1; distinguish cached vs server results. |
 | Styled-text entities | `partial` parsing/skipping | `later`; render only safe high-value styles/links without layout churn. |

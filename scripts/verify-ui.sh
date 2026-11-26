@@ -45,10 +45,11 @@ RUNNER_PID=$!
 
 mcp_wait_until_ready "${MCP_PORT}" telegrammicro-ui-smoke 120
 
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for ((attempt = 0; attempt < 30; ++attempt)); do
   if grep -q 'ENTROPY REQUIRED: network startup deferred.' "${LOG_FILE}"; then
     break
   fi
+  kill -0 "${RUNNER_PID}" >/dev/null 2>&1 || break
   sleep 1
 done
 if ! grep -q 'ENTROPY REQUIRED: network startup deferred.' "${LOG_FILE}"; then
@@ -60,17 +61,14 @@ if grep -Eq 'BOOTSTRAP READY:|RECONNECT START:' "${LOG_FILE}"; then
   exit 1
 fi
 
-mcp_call "${MCP_PORT}" \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scritch.snapshot","arguments":{}}}' \
-  >"${SNAPSHOT_FILE}"
-CAPTURE_ID="$(mcp_capture_id_from_snapshot "${SNAPSHOT_FILE}")"
-mcp_call "${MCP_PORT}" \
-  "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"scritch.screenshot\",\"arguments\":{\"id\":\"${CAPTURE_ID}\"}}}" \
-  >"${SCREENSHOT_RESPONSE_FILE}"
-mcp_write_screenshot "${SCREENSHOT_RESPONSE_FILE}" "${SCREENSHOT_FILE}"
-if ! mcp_assert_png_has_content "${SCREENSHOT_FILE}"; then
+if ! mcp_wait_for_surface_capture "${MCP_PORT}" "${SNAPSHOT_FILE}" \
+  "${SCREENSHOT_RESPONSE_FILE}" "${SCREENSHOT_FILE}"; then
   printf 'The MCP capture did not contain a rendered application screen. See %s.\n' \
     "${LOG_FILE}" >&2
+  exit 1
+fi
+if grep -Eq 'BOOTSTRAP READY:|RECONNECT START:|INCOMPLETE CODE|Exception in thread|VMException' "${LOG_FILE}"; then
+  printf 'Unexpected startup or emulator failure during the entropy gate. See %s.\n' "${LOG_FILE}" >&2
   exit 1
 fi
 

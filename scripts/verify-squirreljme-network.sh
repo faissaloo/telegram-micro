@@ -63,7 +63,8 @@ SQUIRRELJME_VM_ARGS="-Xemulator:hosted -Dtelegrammicro.gcf.port=${PORT}" \
 if [[ "${client_status}" -ne 0 ]]; then
   printf 'The target-VM GCF socket probe exited with status %s.\n' \
     "${client_status}" >&2
-  sed -n '1,160p' "${CLIENT_LOG}" >&2
+  tail -80 "${CLIENT_LOG}" >&2
+  tail -20 "${SERVER_LOG}" >&2
   exit 1
 fi
 

@@ -20,14 +20,15 @@ These states are independent. A parser can be unit verified while the end-to-end
 | Deterministic build | Pinned SquirrelJME base/ordered patches and checksum-pinned tools; production/test artifacts split; patched-source drift fingerprinted | Keep CI green; exercise clean bootstrap after patch/tool changes |
 | First-install entropy | Production CSPRNG seed gate and offline startup marker | Physical keypad/usability and repeated cold-start proof |
 | MTProto authentication | Handshake, nonce/hash checks, DH validation, auth-key/session persistence paths | Maintain hostile transcript vectors; live and device login matrix |
-| Login UI | Phone/code/password state models and MCP automation | Error/retry/expiry UI proof; physical keypad proof |
+| Login UI | Phone/code/password state models, bounded password-settings wait, and explicit reconnect after an ambiguous reply | Error/retry/expiry UI proof with a live account and physical keypad proof |
 | Durable session | Versioned bounded snapshots, corrupt/oversized rejection, RMS tests | Power-loss/full-storage device scenarios and migration policy |
 | Dialog/history read | Bounded models, parsing, cache, monotonic read watermarks, and peer-specific read requests | Prove mark-read behavior live/on-device; expand constructor interoperability conservatively |
 | Message context | Sender, content, media, pending/sent/read state, and UTC timestamps are bounded and warm-restorable | Prove delivery semantics and local-time behavior live/on-device |
-| In-chat text search | Explicit server query with a 48-character input cap and 6 pooled ephemeral results; cached history and read state remain untouched | Prove Telegram interoperability and keypad flow live/on-device; add paging only with a measured bounded replacement policy |
-| Text send | One bounded immutable in-flight compose job, exact `random_id` retry, pre-resend `updateMessageID` reconciliation, fail-closed warm recovery, and single pending-row repair | Add a fault-injected transport trace; live/device proof |
+| In-chat text search | Explicit 48-character query and 6 pooled ephemeral results. Result details can focus an exact same-peer match in the current 24-row history window without fetching history or sending a read acknowledgement. | Prove Telegram interoperability and keypad flow on device. Gate additional pages on heap and interaction measurements. |
+| Text send | One bounded immutable in-flight compose job, exact `random_id` retry, and pre-resend `updateMessageID` reconciliation. A server row received before its acknowledgement absorbs the optimistic row. | Add a fault-injected transport trace and live/device proof. |
 | Reconnect/catch-up | Session restore, difference/channel-difference, PTS-continuity checks, and fallback foundations | More gap/too-long/unknown-update traces and device radio-loss proof |
 | Failure visibility | Bounded failure log/status surfaces | Make every P0 terminal failure actionable without exposing secrets |
+| RPC response identity | The envelope parses `req_msg_id`, and the result handler currently dispatches by response constructor | Match responses and retries to the request ID. Prove cancellation followed by a late result, and a callback that queues a follow-up RPC before returning. These cases affect media and other operations that share result constructors. |
 
 P0 is complete only when the exact release artifact passes the real-device checklist for fresh login and restored-session read/send/recovery. That evidence does not exist merely because emulator lanes pass.
 
@@ -35,11 +36,12 @@ P0 is complete only when the exact release artifact passes the real-device check
 
 1. Build a curated fixture corpus for currently observed config, auth, dialogs, messages, updates, and RPC errors. Record constructor IDs and reference provenance without storing secrets.
 2. For every parser family, cover unknown constructor, truncation, excessive count/length, allocation refusal, and conservative recovery.
-3. Exercise DC migration/export-import authorization and media DC behavior without retaining multiple unbounded connections.
+3. Exercise DC migration/export-import authorization and media DC behavior within the connection budget. A login migration retry must expire with its bootstrap attempt so a later manual reconnect cannot send an earlier login request.
 4. Extend outbound fault injection from deterministic model/restart invariants to transport callback traces and live radio-loss evidence.
 5. Define durable-state compatibility windows and explicit reset/re-auth behavior for unsupported migrations.
 6. Add long-running bounded-state soak tests that assert capacities and lack of progressive retained growth.
 7. Expand the default-ideal J2ME conformance corpus, then add vendor runtime quirks only from the probe and provenance contract in [runtime-emulation.md](runtime-emulation.md). Current vendor profiles are identity-only.
+8. Validate media completion against the expected length and reject a short terminal chunk that leaves a known-size download incomplete.
 
 ## P2: device-suitable usability
 

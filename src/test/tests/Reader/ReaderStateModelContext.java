@@ -124,6 +124,8 @@ public class ReaderStateModelContext {
       expect(reader.appendPendingOutboundText(DialogListModel.PEER_USER, 1, "YOU", "pending"), true);
       expect(reader.history.count, 1);
       expect(reader.history.items[0].pending, true);
+      expect(reader.markLatestPendingOutboundSent(DialogListModel.PEER_USER, 1, 0), false);
+      expect(reader.history.items[0].pending, true);
       expect(reader.markLatestPendingOutboundSent(DialogListModel.PEER_USER, 1, 77, 1700000000), true);
       expect(reader.history.items[0].pending, false);
       expect(reader.history.items[0].messageId, 77);
@@ -134,6 +136,21 @@ public class ReaderStateModelContext {
       expect(reader.removeLatestPendingOutbound(DialogListModel.PEER_USER, 1), true);
       expect(reader.history.count, 1);
       expect(reader.history.items[0].text, "pending");
+
+      expect(reader.appendPendingOutboundText(DialogListModel.PEER_USER, 1, "YOU", "new pending"), true);
+      expect(reader.applyLiveTextUpdate(
+        DialogListModel.PEER_USER, 1, DialogListModel.PEER_USER, 1,
+        78, "server copy", true, true, "PHOTO", "", null, 1700000001, 0
+      ), true);
+      reader.history.selectedIndex = 1;
+      expect(reader.markLatestPendingOutboundSent(DialogListModel.PEER_USER, 1, 78), true);
+      expect(reader.history.count, 2);
+      expect(reader.history.selectedIndex, 1);
+      expect(reader.history.items[1].messageId, 78);
+      expect(reader.history.items[1].text, "server copy");
+      expect(reader.history.items[1].dateSeconds, 1700000001);
+      expect(reader.history.items[1].hasMedia, true);
+      expect(reader.history.items[1].pending, false);
     }
   }
 

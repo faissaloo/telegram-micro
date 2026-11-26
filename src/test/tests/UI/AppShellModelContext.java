@@ -369,6 +369,21 @@ public class AppShellModelContext {
       expect(shell.reader.history.items[0].text, "accepted before disconnect");
       expect(shell.compose.status, compose.ComposeStateModel.STATUS_SENT);
       expect(shell.outbound.phase, session.OutboundRecoveryState.PHASE_SENT);
+
+      expect(shell.beginComposeSend("second payload", 101L), true);
+      shell.beginHistoryLoadForSelected();
+      shell.appendHistoryMessage(77, "YOU", "accepted before disconnect", true, false, false);
+      shell.appendHistoryMessage(79, "YOU", "server copy of second payload", true, false, false);
+      shell.finishHistoryLoad();
+      expect(shell.reader.history.count, 2);
+
+      expect(shell.reconcileOutboundMessageId(99L, 79), false);
+      expect(shell.reconcileOutboundMessageId(101L, 79), true);
+      expect(shell.reader.history.count, 2);
+      expect(shell.reader.history.items[1].messageId, 79);
+      expect(shell.reader.history.items[1].text, "server copy of second payload");
+      expect(shell.reader.history.items[1].pending, false);
+      expect(shell.outbound.phase, session.OutboundRecoveryState.PHASE_SENT);
     }
   }
 
@@ -722,6 +737,85 @@ public class AppShellModelContext {
       expect(shell.reader.history.items[0].messageId, 10);
       expect(shell.reader.history.items[0].text, "Cached history");
       expect(shell.activeDetail, "Selected search result 6 of 6.");
+    }
+  }
+
+  public static class MessageSearchOpensOnlyMatchingCachedHistoryTest extends Test {
+    public String label() {
+      return "Search jumps to the matching cached message without changing read state";
+    }
+
+    public void test() throws TestFailureException {
+      AppShellModel shell = new AppShellModel();
+
+      shell.onAuthorized();
+      shell.beginLocalDialogsLoad();
+      shell.appendLocalDialog(DialogListModel.PEER_CHANNEL, 1L, "News", "Latest", 2, false);
+      shell.appendLocalDialog(DialogListModel.PEER_CHANNEL, 2L, "Other", "Other", 0, false);
+      shell.finishLocalDialogsLoad();
+      shell.selectDialog(0);
+      shell.beginHistoryLoadForSelected();
+      shell.appendHistoryMessage(10, "News", "First match", false, false, false);
+      shell.appendHistoryMessage(11, "News", "Latest message", false, false, false);
+      shell.finishHistoryLoad();
+      shell.selectLatestMessage();
+      expect(shell.beginMessageSearch("match"), true);
+      shell.messageSearch.appendResult(9, "News", "Older match", false, false, "", "", 0);
+      shell.messageSearch.appendResult(10, "News", "First match", false, false, "", "", 0);
+      shell.messageSearch.finish(2);
+
+      expect(shell.canShowMessageSearchResultInHistory(), false);
+      expect(shell.showMessageSearchResultInHistory(), false);
+      expect(shell.selectedMessage().messageId, 11);
+      expect(shell.router.currentScreen, AppShellModel.SCREEN_MESSAGE_SEARCH);
+
+      shell.selectMessageSearchIndex(1);
+      expect(shell.canShowMessageSearchResultInHistory(), true);
+      expect(shell.showMessageSearchResultInHistory(), true);
+      expect(shell.router.currentScreen, AppShellModel.SCREEN_HISTORY);
+      expect(shell.selectedMessage().messageId, 10);
+      expect(shell.selectedDialog().unreadCount, 2);
+      expect(shell.selectedDialog().readInboxMaxId, 0);
+      expect(shell.reader.history.count, 2);
+      expect(shell.messageSearch.results.count, 2);
+
+      shell.selectDialog(1);
+      shell.beginHistoryLoadForSelected();
+      shell.appendHistoryMessage(10, "Other", "Same ID, different channel", false, false, false);
+      shell.finishHistoryLoad();
+      expect(shell.canShowMessageSearchResultInHistory(), false);
+      expect(shell.showMessageSearchResultInHistory(), false);
+      expect(shell.selectedMessage().text, "Same ID, different channel");
+    }
+  }
+
+  public static class ReopeningMessageSearchPreservesOutcomeTest extends Test {
+    public String label() {
+      return "Reopening search preserves loading, no matches, and failure for the same peer";
+    }
+
+    public void test() throws TestFailureException {
+      search.MessageSearchStateModel search = new search.MessageSearchStateModel();
+
+      expect(search.bindPeer(DialogListModel.PEER_CHAT, 1L, "News"), true);
+      expect(search.begin("clock"), true);
+      expect(search.bindPeer(DialogListModel.PEER_CHAT, 1L, "News"), true);
+      expect(search.loading, true);
+      expect(search.summary, "SEARCH...");
+
+      search.finish(0);
+      expect(search.bindPeer(DialogListModel.PEER_CHAT, 1L, "News"), true);
+      expect(search.detail, "No messages matched clock in News.");
+
+      search.fail("Search timed out.");
+      expect(search.bindPeer(DialogListModel.PEER_CHAT, 1L, "News"), true);
+      expect(search.detail, "Search timed out.");
+      expect(search.summary, "SEARCH FAIL");
+      expect(search.query, "clock");
+
+      expect(search.bindPeer(DialogListModel.PEER_CHAT, 2L, "Other"), true);
+      expect(search.query, "");
+      expect(search.summary, "SEARCH 0");
     }
   }
 

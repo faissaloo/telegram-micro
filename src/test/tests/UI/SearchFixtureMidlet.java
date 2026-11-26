@@ -27,10 +27,15 @@ public final class SearchFixtureMidlet extends MIDlet {
       model.finishLocalDialogsLoad();
       model.beginHistoryLoadForSelected();
       model.appendHistoryMessage(
-        90, "Bob", "Cached history remains here.", false, false, false,
+        94, "Bob", "Meet under the station clock.", false, false, false,
         "", "", null, 1700000000
       );
+      model.appendHistoryMessage(
+        95, "Bob", "Cached history remains here.", false, false, false,
+        "", "", null, 1700000180
+      );
       model.finishHistoryLoad();
+      model.selectLatestMessage();
       model.openMessageSearch();
       model.beginMessageSearch("clock");
       model.messageSearch.appendResult(

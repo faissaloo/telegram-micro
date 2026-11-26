@@ -50,9 +50,13 @@ mcp_pick_port() {
 mcp_call() {
   local mcp_port="$1"
   local payload="$2"
+  local -a timeout_args=()
+  if [[ -n "${3:-}" ]]; then
+    timeout_args=(--max-time "$3")
+  fi
 
   printf '%s' "${payload}" | \
-    curl --fail --silent --show-error \
+    curl --fail --silent --show-error "${timeout_args[@]}" \
       --request POST "http://127.0.0.1:${mcp_port}/mcp" \
       --header 'Content-Type: application/json' \
       --data-binary @-
@@ -105,6 +109,32 @@ mcp_capture_id_from_snapshot() {
     }
     process.stdout.write(captureId);
   ' "${snapshot_file}"
+}
+
+mcp_wait_for_surface_capture() {
+  local mcp_port="$1"
+  local snapshot_file="$2"
+  local response_file="$3"
+  local screenshot_file="$4"
+  local required_rgb="${5:-}"
+  local required_count="${6:-0}"
+  local attempt capture_id
+
+  for ((attempt = 1; attempt <= 15; ++attempt)); do
+    if mcp_call "${mcp_port}" \
+      '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scritch.snapshot","arguments":{}}}' 3 \
+      >"${snapshot_file}" 2>/dev/null &&
+      capture_id="$(mcp_capture_id_from_snapshot "${snapshot_file}" 2>/dev/null)" &&
+      mcp_call "${mcp_port}" \
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"scritch.screenshot\",\"arguments\":{\"id\":\"${capture_id}\"}}}" 3 \
+        >"${response_file}" 2>/dev/null &&
+      mcp_write_screenshot "${response_file}" "${screenshot_file}" 2>/dev/null &&
+      mcp_assert_png_has_content "${screenshot_file}" "${required_rgb}" "${required_count}" 2>/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
 }
 
 mcp_write_screenshot() {

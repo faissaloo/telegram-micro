@@ -3,6 +3,9 @@
 const fs = require("fs");
 const net = require("net");
 
+// This deadline includes hosted VM startup before the first connection.
+const probeDeadlineMillis = 120000;
+
 const readyPath = process.argv[2];
 const resultPath = process.argv[3];
 if (!readyPath || !resultPath) {
@@ -73,5 +76,5 @@ const timeout = setTimeout(() => {
     " ping=" + sawPing + " done=" + sawDone + "\n"
   );
   process.exit(1);
-}, 20000);
+}, probeDeadlineMillis);
 timeout.unref();

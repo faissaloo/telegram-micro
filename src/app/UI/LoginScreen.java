@@ -11,6 +11,7 @@ import javax.microedition.midlet.MIDlet;
 import config.AppCredentials;
 import mtproto.MTProtoConnection;
 import mtproto.recieve.auth.RecievePasswordState;
+import mtproto.send.SendEncrypted;
 import mtproto.send.auth.SendCheckPassword;
 import mtproto.send.auth.SendSendCode;
 import mtproto.send.auth.SendSignIn;
@@ -108,14 +109,11 @@ public class LoginScreen implements CommandListener {
       codeExpiryWatcher.interrupt();
       codeExpiryWatcher = null;
     }
-    if (!state.hasPendingCodeState()) {
+    if (!state.hasPendingCodeState() || state.hasPendingRequest()) {
       return;
     }
 
     delayMillis = state.codeExpiryRemainingMillis(System.currentTimeMillis());
-    if (delayMillis <= 0) {
-      return;
-    }
 
     watcher = new Thread(new Runnable() {
       public void run() {
@@ -153,9 +151,6 @@ public class LoginScreen implements CommandListener {
     }
 
     delayMillis = state.requestTimeoutRemainingMillis(System.currentTimeMillis());
-    if (delayMillis <= 0) {
-      return;
-    }
 
     watcher = new Thread(new Runnable() {
       public void run() {
@@ -171,6 +166,7 @@ public class LoginScreen implements CommandListener {
           requestTimeoutWatcher = null;
         }
         if (state.expirePendingRequestIfNeeded(System.currentTimeMillis())) {
+          passwordState = null;
           setConnection(null);
           if (host != null) {
             host.onLoginRequestTimedOut();
@@ -241,6 +237,7 @@ public class LoginScreen implements CommandListener {
 
   public void onConnectionFailed(String detail) {
     setConnection(null);
+    passwordState = null;
     state.onConnectionFailed(detail);
     notifyWarmStateChanged();
     rebuild();
@@ -318,18 +315,22 @@ public class LoginScreen implements CommandListener {
       next.append("\n\nEnter the login code Telegram sent.");
       codeField = new TextField("Code", state.loginCode, 16, TextField.NUMERIC);
       next.append(codeField);
-      if (state.bootstrapReady && !state.hasPendingRequest()) {
-        next.addCommand(submitCommand);
+      if (!state.hasPendingRequest()) {
+        if (state.bootstrapReady) {
+          next.addCommand(submitCommand);
+        }
+        next.addCommand(backCommand);
       }
-      next.addCommand(backCommand);
     } else if (state.stage == LoginStateModel.STAGE_PASSWORD) {
       next.append("\n\nEnter the Telegram two-factor password.");
       passwordField = new TextField("Password", state.password, 64, TextField.PASSWORD);
       next.append(passwordField);
-      if (state.passwordParametersLoaded && !state.hasPendingRequest()) {
-        next.addCommand(submitCommand);
+      if (!state.hasPendingRequest()) {
+        if (state.passwordParametersLoaded) {
+          next.addCommand(submitCommand);
+        }
+        next.addCommand(backCommand);
       }
-      next.addCommand(backCommand);
     } else if (state.stage == LoginStateModel.STAGE_ERROR) {
       next.append("\n\nUse Back to return to login or reconnect.");
       next.addCommand(backCommand);
@@ -343,9 +344,23 @@ public class LoginScreen implements CommandListener {
     display.setCurrent(form);
   }
 
+  private void sendLoginRequest(SendEncrypted request, MTProtoConnection activeConnection) {
+    notifyWarmStateChanged();
+    rebuild();
+    if (isCurrentConnection(activeConnection)) {
+      request.send(activeConnection);
+    }
+  }
+
   public void commandAction(Command command, Displayable displayable) {
+    if (displayable != form) {
+      return;
+    }
     if (command == exitCommand) {
       midlet.notifyDestroyed();
+      return;
+    }
+    if (state.hasPendingRequest()) {
       return;
     }
 
@@ -399,10 +414,9 @@ public class LoginScreen implements CommandListener {
         return;
       }
 
-      (new SendSendCode(state.phoneNumber, bundledCredentials.apiId, bundledCredentials.apiHash)).send(activeConnection);
+      SendSendCode request = new SendSendCode(state.phoneNumber, bundledCredentials.apiId, bundledCredentials.apiHash);
       state.onSendCodeSubmitted();
-      notifyWarmStateChanged();
-      rebuild();
+      sendLoginRequest(request, activeConnection);
       return;
     }
 
@@ -415,10 +429,9 @@ public class LoginScreen implements CommandListener {
         return;
       }
 
-      (new SendSignIn(state.phoneNumber, state.phoneCodeHash, state.loginCode)).send(activeConnection);
+      SendSignIn request = new SendSignIn(state.phoneNumber, state.phoneCodeHash, state.loginCode);
       state.onSignInSubmitted();
-      notifyWarmStateChanged();
-      rebuild();
+      sendLoginRequest(request, activeConnection);
       return;
     }
 
@@ -437,14 +450,18 @@ public class LoginScreen implements CommandListener {
         return;
       }
 
+      SendCheckPassword request;
       try {
-        (new SendCheckPassword(passwordState, state.password, activeConnection.random_number_generator.nextBytes(256))).send(activeConnection);
-        state.onPasswordSubmitted();
+        request = new SendCheckPassword(
+          passwordState, state.password, activeConnection.random_number_generator.nextBytes(256)
+        );
       } catch (IllegalArgumentException e) {
         state.onUserVisibleError("Password check failed", e.getMessage());
+        rebuild();
+        return;
       }
-      notifyWarmStateChanged();
-      rebuild();
+      state.onPasswordSubmitted();
+      sendLoginRequest(request, activeConnection);
     }
   }
 }

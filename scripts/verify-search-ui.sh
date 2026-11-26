@@ -22,6 +22,7 @@ LOG_FILE="${ARTIFACT_DIR}/emulator.log"
 SNAPSHOT_FILE="${WORK_DIR}/snapshot.json"
 SCREENSHOT_RESPONSE_FILE="${WORK_DIR}/screenshot.json"
 SCREENSHOT_FILE="${ARTIFACT_DIR}/message-search-results.png"
+HISTORY_SCREENSHOT_FILE="${ARTIFACT_DIR}/message-search-context.png"
 RUNNER_PID=''
 
 cleanup() {
@@ -47,43 +48,74 @@ RUNNER_PID=$!
 
 mcp_wait_until_ready "${MCP_PORT}" telegrammicro-search-ui 120
 
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for ((attempt = 0; attempt < 30; ++attempt)); do
   if grep -q 'SEARCH FIXTURE READY:' "${LOG_FILE}"; then
     break
   fi
+  kill -0 "${RUNNER_PID}" >/dev/null 2>&1 || break
   sleep 1
 done
 if ! grep -q 'SEARCH FIXTURE READY: Bob scoped query clock; 3 of 17 bounded results.' "${LOG_FILE}"; then
   printf 'The deterministic search fixture was not observed. See %s.\n' "${LOG_FILE}" >&2
   exit 1
 fi
-# The fixture marker follows setCurrent(), while hosted ScritchUI paints on its
-# event thread. Let that first bounded canvas paint settle before evidence.
-sleep 2
-
-if ! mcp_call "${MCP_PORT}" \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scritch.snapshot","arguments":{}}}' \
-  >"${SNAPSHOT_FILE}"; then
-  printf 'The search fixture stopped before MCP inspection. See %s.\n' "${LOG_FILE}" >&2
-  exit 1
-fi
-CAPTURE_ID="$(mcp_capture_id_from_snapshot "${SNAPSHOT_FILE}")"
-if ! mcp_call "${MCP_PORT}" \
-  "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"scritch.screenshot\",\"arguments\":{\"id\":\"${CAPTURE_ID}\"}}}" \
-  >"${SCREENSHOT_RESPONSE_FILE}"; then
-  printf 'The search fixture stopped before its screenshot. See %s.\n' "${LOG_FILE}" >&2
-  exit 1
-fi
-mcp_write_screenshot "${SCREENSHOT_RESPONSE_FILE}" "${SCREENSHOT_FILE}"
-if grep -Eq 'INCOMPLETE CODE|Exception in thread|VMException' "${LOG_FILE}"; then
-  printf 'The search fixture logged an emulator failure. See %s.\n' "${LOG_FILE}" >&2
-  exit 1
-fi
-if ! mcp_assert_png_has_content "${SCREENSHOT_FILE}" '248,215,131' 500; then
+if ! mcp_wait_for_surface_capture "${MCP_PORT}" "${SNAPSHOT_FILE}" \
+  "${SCREENSHOT_RESPONSE_FILE}" "${SCREENSHOT_FILE}" '248,215,131' 500; then
   printf 'The search fixture capture did not contain its selected result card. See %s.\n' \
     "${LOG_FILE}" >&2
   exit 1
 fi
 
+activate_search_command() {
+  local label="$1"
+  local control_id
+
+  for _ in 1 2 3 4 5; do
+    mcp_call "${MCP_PORT}" \
+      '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"scritch.snapshot","arguments":{}}}' \
+      >"${SNAPSHOT_FILE}"
+    control_id="$(node -e '
+      const response = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      const controls = JSON.parse(response.result.content[0].text).controls;
+      const byId = new Map(controls.map(control => [control.id, control]));
+      const window = controls.find(control => control.kind === "window" && control.visible);
+      const queue = window ? window.children.map(id => byId.get(id))
+        .filter(control => control?.kind === "menu-bar") : [];
+      for (let i = 0; i < queue.length; i++) {
+        const control = queue[i];
+        if (control.label === process.argv[2] && control.actions?.includes("activate")) {
+          process.stdout.write(control.id);
+          break;
+        }
+        queue.push(...control.children.map(id => byId.get(id)).filter(Boolean));
+      }
+    ' "${SNAPSHOT_FILE}" "${label}")"
+    if [[ -n "${control_id}" ]]; then
+      mcp_call "${MCP_PORT}" \
+        "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"scritch.activate\",\"arguments\":{\"id\":\"${control_id}\"}}}" | \
+        node -e 'const result = JSON.parse(require("fs").readFileSync(0, "utf8")).result;
+          if (!result || result.isError) process.exit(1);'
+      return
+    fi
+    sleep 1
+  done
+  printf 'Search fixture command unavailable: %s. See %s.\n' "${label}" "${LOG_FILE}" >&2
+  return 1
+}
+
+activate_search_command Open
+activate_search_command 'Go to message'
+if ! mcp_wait_for_surface_capture "${MCP_PORT}" "${SNAPSHOT_FILE}" \
+  "${SCREENSHOT_RESPONSE_FILE}" "${HISTORY_SCREENSHOT_FILE}" '247,214,123' 500; then
+  printf 'The search fixture did not render the selected history message. See %s.\n' \
+    "${LOG_FILE}" >&2
+  exit 1
+fi
+if grep -Eq 'INCOMPLETE CODE|Exception in thread|VMException' "${LOG_FILE}"; then
+  printf 'The search fixture logged an emulator failure. See %s.\n' "${LOG_FILE}" >&2
+  exit 1
+fi
+
 printf 'Offline bounded in-chat search UI smoke passed.\n'
-printf 'screenshot=%s\nlog=%s\n' "${SCREENSHOT_FILE}" "${LOG_FILE}"
+printf 'screenshot=%s\nhistory_screenshot=%s\nlog=%s\n' \
+  "${SCREENSHOT_FILE}" "${HISTORY_SCREENSHOT_FILE}" "${LOG_FILE}"

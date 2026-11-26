@@ -65,4 +65,30 @@ fi
 
 node --check "${ROOT_DIR}/scripts/support/gcf-loopback-server.js"
 
+# MCP readiness and application rendering are separate events. Exercise a
+# missing window and an unpainted surface before accepting fixture evidence.
+(
+  snapshots=0
+  sleep() { :; }
+  mcp_call() {
+    if [[ "$2" == *scritch.snapshot* ]]; then
+      snapshots=$((snapshots + 1))
+    fi
+  }
+  mcp_capture_id_from_snapshot() {
+    (( snapshots >= 2 )) || return 3
+    printf 'object:canvas'
+  }
+  mcp_write_screenshot() { :; }
+  mcp_assert_png_has_content() {
+    (( snapshots >= 3 )) && [[ "$2" == '1,2,3' && "$3" == 500 ]]
+  }
+
+  mcp_wait_for_surface_capture 12345 /dev/null /dev/null /dev/null '1,2,3' 500
+  [[ "${snapshots}" == 3 ]]
+) || {
+  printf 'UI capture did not wait for the requested rendered surface.\n' >&2
+  exit 1
+}
+
 printf 'Automation safety checks passed.\n'

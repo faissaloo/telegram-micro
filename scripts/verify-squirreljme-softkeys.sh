@@ -8,6 +8,7 @@ source "${ROOT_DIR}/scripts/common.sh"
 ensure_squirreljme_standalone
 
 TREE_SOURCE="${SQUIRRELJME_DIR}/modules/midp-lcdui/src/main/java/cc/squirreljme/runtime/lcdui/scritchui/MenuActionTree.java"
+BRIDGE_SOURCE="${SQUIRRELJME_DIR}/emulators/emulator-base-native/c/mle_scritchuidylib.c"
 MENU_SOURCE="${SQUIRRELJME_DIR}/nanocoat/lib/scritchui/gtk2/gtk2Menu.c"
 WINDOW_SOURCE="${SQUIRRELJME_DIR}/nanocoat/lib/scritchui/gtk2/gtk2Window.c"
 CONTAINER_SOURCE="${SQUIRRELJME_DIR}/nanocoat/lib/scritchui/gtk2/gtk2Container.c"
@@ -38,6 +39,10 @@ require_source "${TREE_SOURCE}" 'NonStandardKey.VGAME_COMMAND_LEFT' \
   'the selected affirmative action is not marked as the left softkey'
 require_source "${TREE_SOURCE}" 'NonStandardKey.VGAME_COMMAND_RIGHT' \
   'the selected negative action is not marked as the right softkey'
+require_source "${BRIDGE_SOURCE}" 'FORWARD_list(NativeScritchDylib, __menuItemSetKey)' \
+  'hosted menu key assignment is not registered with JNI'
+require_source "${BRIDGE_SOURCE}" 'item->accelKey = key;' \
+  'semantic command keys do not reach the native menu item'
 require_source "${MENU_SOURCE}" 'gtk_button_new()' \
   'hosted commands are not exposed as clickable buttons'
 require_source "${MENU_SOURCE}" 'gtk_menu_popup(GTK_MENU(menuWidget)' \

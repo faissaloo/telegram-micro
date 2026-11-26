@@ -230,23 +230,54 @@ public class OutboundContext {
 
   public static class ParseUploadFileResponseTest extends Test {
     public String label() {
-      return "Can parse upload.File responses";
+      return "Upload chunks respect TL bytes alignment and reject malformed lengths";
     }
 
     public void test() throws TestFailureException {
-      byte[] body = (new Serializer())
+      int[] lengths = new int[] {0, 1, 2, 3, 4, 5, 253, 254};
+      for (int i = 0; i < lengths.length; ++i) {
+        byte[] expected = new byte[lengths[i]];
+        for (int j = 0; j < expected.length; ++j) {
+          expected[j] = (byte)(9 + j);
+        }
+        RecieveUploadFile file = RecieveUploadFile.from_rpc_response(
+          RPCResponse.from_bytes(buildUploadFile(expected))
+        );
+        expect(file.kind, RecieveUploadFile.KIND_FILE);
+        expect(file.mtime, 1700000000);
+        expect(file.bytes, expected);
+      }
+
+      byte[] frame = buildUploadFile(new byte[] {9, 8, 7, 6, 5});
+      byte[] missingPadding = new byte[frame.length - 1];
+      System.arraycopy(frame, 0, missingPadding, 0, missingPadding.length);
+      expectRejected(missingPadding);
+
+      byte[] trailingData = new byte[frame.length + 4];
+      System.arraycopy(frame, 0, trailingData, 0, frame.length);
+      expectRejected(trailingData);
+
+      frame[12] = (byte)255;
+      expectRejected(frame);
+    }
+
+    private byte[] buildUploadFile(byte[] data) {
+      return (new Serializer())
         .append_int(CombinatorIds.upload_file)
         .append_int(0xaa963b05)
         .append_int(1700000000)
-        .append_byte_string(new byte[] {9, 8, 7, 6})
+        .append_byte_string(data)
         .end();
-      RecieveUploadFile file = RecieveUploadFile.from_rpc_response(RPCResponse.from_bytes(body));
+    }
 
-      expect(file.kind, RecieveUploadFile.KIND_FILE);
-      expect(file.mtime, 1700000000);
-      expect(file.bytes.length, 4);
-      expect(file.bytes[0] & 0xff, 9);
-      expect(file.bytes[3] & 0xff, 6);
+    private void expectRejected(byte[] frame) throws TestFailureException {
+      boolean rejected = false;
+      try {
+        RecieveUploadFile.from_rpc_response(RPCResponse.from_bytes(frame));
+      } catch (IllegalArgumentException expected) {
+        rejected = true;
+      }
+      expect(rejected, true);
     }
   }
 

@@ -1,0 +1,100 @@
+diff --git a/emulators/emulator-base-native/c/mle_scritchuidylib.c b/emulators/emulator-base-native/c/mle_scritchuidylib.c
+index 06cf931..fa71f70 100644
+--- a/emulators/emulator-base-native/c/mle_scritchuidylib.c
++++ b/emulators/emulator-base-native/c/mle_scritchuidylib.c
+@@ -140,6 +140,8 @@
+ 	DESC_LONG DESC_LONG DESC_INT DESC_LONG ")" DESC_VOID
+ #define FORWARD_DESC___menuItemNew "(" \
+ 	DESC_LONG ")" DESC_LONG
++#define FORWARD_DESC___menuItemSetKey "(" \
++	DESC_LONG DESC_INT DESC_INT ")" DESC_VOID
+ #define FORWARD_DESC___menuNew "(" \
+ 	DESC_LONG ")" DESC_LONG
+ #define FORWARD_DESC___menuRemoveAll "(" \
+@@ -2392,6 +2394,29 @@ fail_nullArgs:
+ 	return 0L;
+ }
+ 
++JNIEXPORT void JNICALL FORWARD_FUNC_NAME(NativeScritchDylib, __menuItemSetKey)
++	(JNIEnv* env, jclass classy, jlong itemP, jint key, jint modifier)
++{
++	sjme_scritchui_uiMenuItem item;
++
++	if (itemP == 0)
++	{
++		sjme_jni_throwMLECallError(env, SJME_ERROR_NULL_ARGUMENTS);
++		return;
++	}
++
++	item = (sjme_scritchui_uiMenuItem)itemP;
++	if (item->menuKind.common.type != SJME_SCRITCHUI_TYPE_MENU_ITEM)
++	{
++		sjme_jni_throwMLECallError(env, SJME_ERROR_INVALID_ARGUMENT);
++		return;
++	}
++
++	/* Both the GTK accelerator and footer read this state on insertion. */
++	item->accelKey = key;
++	item->accelMod = modifier;
++}
++
+ JNIEXPORT jlong JNICALL FORWARD_FUNC_NAME(NativeScritchDylib, __menuNew)
+ 	(JNIEnv* env, jclass classy, jlong stateP)
+ {
+@@ -3081,6 +3106,7 @@ static const JNINativeMethod mleNativeScritchDylibMethods[] =
+ 	FORWARD_list(NativeScritchDylib, __menuBarNew),
+ 	FORWARD_list(NativeScritchDylib, __menuInsert),
+ 	FORWARD_list(NativeScritchDylib, __menuItemNew),
++	FORWARD_list(NativeScritchDylib, __menuItemSetKey),
+ 	FORWARD_list(NativeScritchDylib, __menuNew),
+ 	FORWARD_list(NativeScritchDylib, __menuRemoveAll),
+ 	FORWARD_list(NativeScritchDylib, __objectDelete),
+diff --git a/emulators/emulator-base/src/main/java/cc/squirreljme/emulator/scritchui/dylib/DylibMenuInterface.java b/emulators/emulator-base/src/main/java/cc/squirreljme/emulator/scritchui/dylib/DylibMenuInterface.java
+index f94a822..f20e921 100644
+--- a/emulators/emulator-base/src/main/java/cc/squirreljme/emulator/scritchui/dylib/DylibMenuInterface.java
++++ b/emulators/emulator-base/src/main/java/cc/squirreljme/emulator/scritchui/dylib/DylibMenuInterface.java
+@@ -16,7 +16,6 @@ import cc.squirreljme.jvm.mle.scritchui.brackets.ScritchMenuBracket;
+ import cc.squirreljme.jvm.mle.scritchui.brackets.ScritchMenuHasChildrenBracket;
+ import cc.squirreljme.jvm.mle.scritchui.brackets.ScritchMenuHasParentBracket;
+ import cc.squirreljme.jvm.mle.scritchui.brackets.ScritchMenuItemBracket;
+-import cc.squirreljme.runtime.cldc.debug.Debugging;
+ import java.lang.ref.Reference;
+ import org.jetbrains.annotations.NotNull;
+ import org.jetbrains.annotations.Range;
+@@ -108,7 +107,12 @@ public class DylibMenuInterface
+ 		@Range(from = 0, to = 65536) int __key, int __modifier)
+ 		throws MLECallError
+ 	{
+-		throw Debugging.todo();
++		if (!(__item instanceof DylibMenuItemObject))
++			throw new MLECallError("Invalid hosted menu item.");
++
++		NativeScritchDylib.__menuItemSetKey(
++			((DylibMenuItemObject)__item).objectPointer(),
++			__key, __modifier);
+ 	}
+ 	
+ 	/**
+diff --git a/emulators/emulator-base/src/main/java/cc/squirreljme/emulator/scritchui/dylib/NativeScritchDylib.java b/emulators/emulator-base/src/main/java/cc/squirreljme/emulator/scritchui/dylib/NativeScritchDylib.java
+index 47b1e76..e945965 100644
+--- a/emulators/emulator-base/src/main/java/cc/squirreljme/emulator/scritchui/dylib/NativeScritchDylib.java
++++ b/emulators/emulator-base/src/main/java/cc/squirreljme/emulator/scritchui/dylib/NativeScritchDylib.java
+@@ -589,6 +589,18 @@ public final class NativeScritchDylib
+ 	 */
+ 	static native long __menuItemNew(long __stateP)
+ 		throws MLECallError;
++
++	/**
++	 * Stores the activation key before a menu item is inserted.
++	 *
++	 * @param __itemP The menu item pointer.
++	 * @param __key The Scritch input key, including virtual command keys.
++	 * @param __modifier The Scritch input modifier mask.
++	 * @throws MLECallError If the item is invalid.
++	 */
++	static native void __menuItemSetKey(long __itemP, int __key,
++		int __modifier)
++		throws MLECallError;
+ 	
+ 	/**
+ 	 * Creates a new menu.

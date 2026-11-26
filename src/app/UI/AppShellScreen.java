@@ -54,6 +54,7 @@ public class AppShellScreen implements CommandListener {
   private final Command searchCommand = new Command("Search", Command.OK, 1);
   private final Command editCommand = new Command("Edit", Command.SCREEN, 2);
   private final Command openCommand = new Command("Open", Command.OK, 1);
+  private final Command goToMessageCommand = new Command("Go to message", Command.OK, 1);
   private final Command sendCommand = new Command("Send", Command.OK, 1);
   private final Command joinCommand = new Command("Join", Command.SCREEN, 2);
   private final Command leaveCommand = new Command("Leave", Command.SCREEN, 3);
@@ -140,7 +141,14 @@ public class AppShellScreen implements CommandListener {
 
   public void showMessageSearchQuery() {
     model.navigateMessageSearch();
+    Displayable current = display.getCurrent();
     rebuildMessageSearchQuery();
+    if (current != messageSearchQueryBox) {
+      messageSearchQueryBox.removeCommand(resultsCommand);
+      messageSearchQueryBox.removeCommand(searchBackCommand);
+      messageSearchQueryBox.addCommand(current != null && current == messageSearchCanvas
+        ? resultsCommand : searchBackCommand);
+    }
     display.setCurrent(messageSearchQueryBox);
   }
 
@@ -371,7 +379,6 @@ public class AppShellScreen implements CommandListener {
         TextField.ANY
       );
       messageSearchQueryBox.addCommand(searchCommand);
-      messageSearchQueryBox.addCommand(resultsCommand);
       messageSearchQueryBox.addCommand(exitCommand);
       messageSearchQueryBox.setCommandListener(this);
     } else {
@@ -397,12 +404,16 @@ public class AppShellScreen implements CommandListener {
         " of " + Integer.toString(model.messageSearch.results.count));
       next.append("\nSender: " + result.sender);
       next.append("\nTime: " + messageSearchTime(result));
-      next.append("\nMessage id: " + Integer.toString(result.messageId));
       if (result.text != null && result.text.length() > 0) {
         next.append("\nText: " + result.text);
       }
       if (result.hasMedia) {
         next.append("\nMedia: " + result.mediaSummary());
+      }
+      if (model.canShowMessageSearchResultInHistory()) {
+        next.addCommand(goToMessageCommand);
+      } else {
+        next.append("\nThis message is outside the current history window.");
       }
     }
     next.addCommand(resultsCommand);
@@ -593,9 +604,22 @@ public class AppShellScreen implements CommandListener {
       }
     }
 
-    if (displayable == messageSearchDetailForm && command == resultsCommand) {
-      showMessageSearchResults();
-      return;
+    if (displayable == messageSearchDetailForm) {
+      if (command == resultsCommand) {
+        showMessageSearchResults();
+        return;
+      }
+      if (command == goToMessageCommand) {
+        if (display.getCurrent() != displayable) {
+          return;
+        }
+        if (model.showMessageSearchResultInHistory()) {
+          showHistory();
+        } else {
+          showMessageSearchDetail();
+        }
+        return;
+      }
     }
 
     if (command == newCommand) {

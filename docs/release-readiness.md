@@ -14,11 +14,11 @@ The planning inventory currently lists 131 Telegram surfaces. Of those, 33 are l
 | Authentication | MTProto handshake, phone/code/password models, bounded SRP work, durable session, request timeout/reconnect recovery | Strong local foundation; the post-timeout recovery change has target-VM proof but not a completed live login trace. |
 | Dialogs and history | Fixed-capacity dialogs, recent bounded history, timestamps, sender/media summaries, read watermarks | Useful foundation; constructor breadth and live/device behavior remain incomplete. |
 | Text messaging | Bounded compose state, reply/forward/delete request paths, stable `random_id`, optimistic-row repair, reconnect reconciliation | Strong deterministic foundation; live radio-loss and real-device send proof remain outstanding. |
-| Search and discovery | Bounded peer discovery and six-row in-chat server search | Useful narrow slice; paging and global search are absent. |
+| Search and discovery | Bounded peer discovery, six-row in-chat server search, and a jump to a match already cached in recent history | Paging, uncached context, and global search remain open. |
 | Updates and recovery | State/difference foundations, PTS gap detection, bounded channel difference, warm restore | P0 foundation; needs long-session and radio-loss soak evidence. |
 | Media | Metadata plus limited same-DC download planning/chunks | Partial; no general upload, cross-DC/CDN completion, thumbnail pipeline, or broad playback. |
 | Secret chats | Request/accept/discard and bounded key-state foundations | Not encrypted-message support; sequence, rekey, TTL, and encrypted payload handling are absent. |
-| Hosted usability | 240x320 keypad-first screens, character input fix, semantic softkey footer patch | Native/Java builds and static routing checks pass; the new footer still needs visual proof in a real graphical session. |
+| Hosted usability | 240x320 keypad-first screens, character input, and semantic softkey footer | An offline graphical run exercises current menu command activation and captures the search-to-history transition. The native footer layout and physical keypad still need separate proof. |
 | Runtime profiles | Ideal plus named Nokia/Jbed/JBlend/J9/Jeode/Sony Ericsson identities | Profiles are identity-only until authoritative device probes justify quirks. |
 
 ## Important release limitations
@@ -26,7 +26,7 @@ The planning inventory currently lists 131 Telegram surfaces. Of those, 33 are l
 - The downloadable JAR intentionally contains no Telegram API ID/hash. It will not send `auth.sendCode`; operators must rebuild locally with their own credentials.
 - No physical Nokia or other feature phone has completed the documented release checklist with this exact artifact.
 - The latest authentication timeout/reconnect fix is target-VM verified, and the separate host crypto vector gate passes, but a complete production-account login was not rerun for this release.
-- Hosted softkey placement compiles and is checked semantically, but the release environment had no real X display for a fresh visual capture. Existing README screenshots show the direct application surface and predate that host-chrome change.
+- The README screenshots show the direct application surface of the preview. The current graphical search fixture verifies command activation through MCP and captures the selected history row. Its captures stop at the LCD surface, so they provide no visual evidence of the native footer layout.
 - General media transfer, cross-DC authorization, many current Telegram constructors, notifications, moderation/settings breadth, calls, stories, mini apps, payments, multi-account use, and encrypted secret messages are absent or deliberately deferred.
 - Vendor runtime profiles do not yet emulate folklore-based quirks. They remain identity-only until documented probes and authoritative evidence exist.
 
@@ -37,5 +37,6 @@ The planning inventory currently lists 131 Telegram surfaces. Of those, 33 are l
 3. Capture the hosted semantic softkey footer from a real X display and exercise left, right, and Options actions.
 4. Add a bounded long-session soak and a larger constructor/error fixture corpus.
 5. Prove DC migration/export-import and clarify the supported media subset.
+6. Verify that a cancelled request's late response cannot be applied to a newer request, and that a callback can queue a follow-up without losing its retry state. Track the request ID end to end through RPC dispatch. See [roadmap](parity-roadmap.md).
 
 The detailed disposition remains in [telegram-feature-matrix.md](telegram-feature-matrix.md); the ordered engineering backlog remains in [parity-roadmap.md](parity-roadmap.md).

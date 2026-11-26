@@ -7,6 +7,7 @@ public class LoginStateModel {
   public static final int REQUEST_SEND_CODE = 1;
   public static final int REQUEST_SIGN_IN = 2;
   public static final int REQUEST_PASSWORD = 3;
+  private static final int REQUEST_PASSWORD_PARAMETERS = 4;
   public static final int STAGE_BOOTSTRAP = 0;
   public static final int STAGE_PHONE = 1;
   public static final int STAGE_CODE = 2;
@@ -90,7 +91,8 @@ public class LoginStateModel {
     ambiguousRequest = request;
     clearPendingRequest();
     loginCode = "";
-    password = "";
+    submittedLoginCode = "";
+    clearPasswordState();
     stage = STAGE_ERROR;
 
     if (request == REQUEST_SEND_CODE) {
@@ -105,6 +107,9 @@ public class LoginStateModel {
       statusLine = "Password result unknown";
       detailLine = "Telegram did not confirm the password before the connection closed. " +
         "Use Back to reconnect; the password was cleared and will not be resent.";
+    } else if (request == REQUEST_PASSWORD_PARAMETERS) {
+      statusLine = "Password settings unavailable";
+      detailLine = "Telegram did not return password settings. Use Back to reconnect.";
     } else {
       statusLine = "Connection failed";
       detailLine =
@@ -202,15 +207,17 @@ public class LoginStateModel {
   }
 
   public boolean expirePendingCodeIfNeeded(long now) {
-    if (!hasPendingCodeState() || codeExpiryRemainingMillis(now) > 0) {
+    if (hasPendingRequest() || !hasPendingCodeState() || codeExpiryRemainingMillis(now) > 0) {
       return false;
     }
 
     clearPendingCodeState();
-    enterPhoneOrBootstrapStage(
-      "Code expired",
-      "The previous login code expired after 5 minutes. Request a new code."
-    );
+    if (stage != STAGE_ERROR) {
+      enterPhoneOrBootstrapStage(
+        "Code expired",
+        "The previous login code expired after 5 minutes. Request a new code."
+      );
+    }
     return true;
   }
 
@@ -263,6 +270,8 @@ public class LoginStateModel {
       statusLine = "Ready to retry login";
       if (ambiguousRequest == REQUEST_SEND_CODE) {
         detailLine = "The previous send-code result is unknown. If no code arrived, submit the same phone number once.";
+      } else if (ambiguousRequest == REQUEST_PASSWORD_PARAMETERS) {
+        detailLine = "The password settings lookup was interrupted. Start the login flow again.";
       } else {
         detailLine = "The previous login result is unknown. Start the login flow again; nothing was resent automatically.";
       }
@@ -311,16 +320,19 @@ public class LoginStateModel {
   }
 
   public void onPasswordParametersRequested() {
-    clearPendingRequest();
-    ambiguousRequest = REQUEST_NONE;
+    onPasswordParametersRequested(System.currentTimeMillis());
+  }
+
+  public void onPasswordParametersRequested(long now) {
     clearPendingCodeState();
+    beginPendingRequest(REQUEST_PASSWORD_PARAMETERS, now);
     stage = STAGE_PASSWORD;
-    clearPasswordState();
     statusLine = "Password required";
     detailLine = "Loading Telegram password settings.";
   }
 
   public void onPasswordParametersLoaded(String hint) {
+    clearPendingRequest();
     stage = STAGE_PASSWORD;
     passwordParametersLoaded = true;
     passwordHint = hint != null ? hint : "";
@@ -331,8 +343,9 @@ public class LoginStateModel {
   }
 
   public void onPasswordParametersUnavailable() {
+    clearPendingRequest();
+    clearPasswordState();
     stage = STAGE_ERROR;
-    passwordParametersLoaded = false;
     statusLine = "Password query failed";
     detailLine = "Telegram did not return usable password parameters.";
   }
@@ -406,9 +419,7 @@ public class LoginStateModel {
   }
 
   public void onConnectionFailed(String detail) {
-    int failedRequest = pendingRequest;
-    submittedLoginCode = "";
-    noteUncertainRequest(failedRequest, detail);
+    noteUncertainRequest(pendingRequest, detail);
   }
 
   public void onReconnectStarted() {
@@ -427,7 +438,7 @@ public class LoginStateModel {
   }
 
   public void goBack() {
-    if (stage == STAGE_CODE || stage == STAGE_PASSWORD || stage == STAGE_ERROR) {
+    if (!hasPendingRequest() && (stage == STAGE_CODE || stage == STAGE_PASSWORD || stage == STAGE_ERROR)) {
       clearPendingRequest();
       ambiguousRequest = REQUEST_NONE;
       clearPendingCodeState();

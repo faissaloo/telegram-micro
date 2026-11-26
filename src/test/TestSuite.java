@@ -190,6 +190,8 @@ public class TestSuite {
     TestRunner.register(new LoginStateModelContext.RestoredCodeExpiresToPhoneStageTest());
     TestRunner.register(new LoginStateModelContext.UserVisiblePhoneErrorKeepsPhoneStageTest());
     TestRunner.register(new LoginStateModelContext.SendCodeWaitExpiresBoundedlyTest());
+    TestRunner.register(new LoginStateModelContext.PasswordParametersWaitExpiresBoundedlyTest());
+    TestRunner.register(new LoginStateModelContext.PendingSignInKeepsReconnectOnCodeExpiryTest());
     TestRunner.register(new LoginStateModelContext.SendCodeDisconnectRequiresExplicitRetryTest());
     TestRunner.register(new LoginStateModelContext.SignInDisconnectClearsSecretAndPreservesCodeContextTest());
     TestRunner.register(new LoginStateModelContext.IdleDisconnectInvalidatesBootstrapTest());
@@ -226,6 +228,8 @@ public class TestSuite {
     TestRunner.register(new AppShellModelContext.DiscoverySearchFindsCachedPeerTest());
     TestRunner.register(new AppShellModelContext.DiscoveryComposeOpensPeerWithoutDialogTest());
     TestRunner.register(new AppShellModelContext.MessageSearchKeepsBoundedResultsSeparateFromHistoryTest());
+    TestRunner.register(new AppShellModelContext.MessageSearchOpensOnlyMatchingCachedHistoryTest());
+    TestRunner.register(new AppShellModelContext.ReopeningMessageSearchPreservesOutcomeTest());
     TestRunner.register(new AppShellModelContext.MessageSearchWarmStateReturnsToHistoryWithoutResultsTest());
     TestRunner.register(new AppShellModelContext.BeginComposeSendSupportsPeerWithoutDialogTest());
     TestRunner.register(new AppShellModelContext.PeerScreenBindsChannelActionsTest());

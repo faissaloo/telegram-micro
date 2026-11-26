@@ -942,6 +942,40 @@ public class AppShellModel {
     return messageSearch.selected();
   }
 
+  public boolean canShowMessageSearchResultInHistory() {
+    return cachedMessageSearchResultIndex() >= 0;
+  }
+
+  public boolean showMessageSearchResultInHistory() {
+    int index = cachedMessageSearchResultIndex();
+
+    if (index < 0) {
+      return false;
+    }
+    reader.history.selectedIndex = index;
+    navigateHistory();
+    return true;
+  }
+
+  private int cachedMessageSearchResultIndex() {
+    reader.MessageListModel.Item result = messageSearch.selected();
+
+    if (result == null || result.messageId <= 0 || reader.loadingHistory ||
+        !reader.isHistoryLoadedForSelectedDialog() ||
+        reader.historyPeerKind != messageSearch.peerKind ||
+        reader.historyPeerId != messageSearch.peerId) {
+      return -1;
+    }
+    for (int i = 0; i < reader.history.count; ++i) {
+      reader.MessageListModel.Item item = reader.history.items[i];
+
+      if (!item.pending && item.messageId == result.messageId) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
   public boolean openSelectedDiscoveryResult() {
     DiscoveryStateModel.Result selected = discovery.selected();
 

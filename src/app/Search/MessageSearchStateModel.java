@@ -37,18 +37,11 @@ public final class MessageSearchStateModel {
       return false;
     }
     if (this.peerKind != peerKind || this.peerId != peerId) {
-      query = "";
-      results.clear();
-      totalCount = 0;
-      loading = false;
+      clear();
     }
     this.peerKind = peerKind;
     this.peerId = peerId;
     this.peerTitle = DialogListModel.limit(peerTitle, DialogListModel.TITLE_MAX);
-    summary = "SEARCH " + Integer.toString(results.count);
-    detail = query.length() > 0
-      ? "Search this chat again or edit the query."
-      : "Enter text to search this chat on Telegram.";
     return true;
   }
 

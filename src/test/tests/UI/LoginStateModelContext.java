@@ -82,6 +82,7 @@ public class LoginStateModelContext {
 
       expect(state.stage, LoginStateModel.STAGE_PASSWORD);
       expect(state.passwordParametersLoaded, true);
+      expect(state.hasPendingRequest(), false);
       expect(state.detailLine.indexOf("pet") >= 0, true);
     }
   }
@@ -285,6 +286,68 @@ public class LoginStateModelContext {
       expect(state.stage, LoginStateModel.STAGE_ERROR);
       expect(state.statusLine, "Send-code result unknown");
       expect(state.detailLine.indexOf("do not request another") >= 0, true);
+    }
+  }
+
+  public static class PasswordParametersWaitExpiresBoundedlyTest extends Test {
+    public String label() {
+      return "Password settings lookup has a deadline and reconnects without replay";
+    }
+
+    public void test() throws TestFailureException {
+      LoginStateModel state = new LoginStateModel();
+      long requestedAt = 1000L;
+
+      state.onBootstrapReady(3, "", 0);
+      state.onPasswordParametersRequested(requestedAt);
+      expect(state.hasPendingRequest(), true);
+      state.goBack();
+      expect(state.stage, LoginStateModel.STAGE_PASSWORD);
+      expect(state.expirePendingRequestIfNeeded(
+        requestedAt + LoginStateModel.REQUEST_TIMEOUT_MILLIS - 1L), false);
+      expect(state.expirePendingRequestIfNeeded(
+        requestedAt + LoginStateModel.REQUEST_TIMEOUT_MILLIS), true);
+      expect(state.stage, LoginStateModel.STAGE_ERROR);
+      expect(state.statusLine, "Password settings unavailable");
+      expect(state.bootstrapReady, false);
+      expect(state.passwordParametersLoaded, false);
+      expect(state.hasPendingRequest(), false);
+
+      state.onReconnectStarted();
+      state.onBootstrapReady(3, "", 0);
+      expect(state.stage, LoginStateModel.STAGE_PHONE);
+      expect(state.hasPendingRequest(), false);
+    }
+  }
+
+  public static class PendingSignInKeepsReconnectOnCodeExpiryTest extends Test {
+    public String label() {
+      return "Code expiry and Back preserve pending sign-in and its timeout recovery";
+    }
+
+    public void test() throws TestFailureException {
+      LoginStateModel state = new LoginStateModel();
+      long sentAt = 1000L;
+      long expiry = sentAt + LoginStateModel.CODE_VALIDITY_WINDOW_MILLIS;
+      long submittedAt = expiry - 1L;
+
+      state.onBootstrapReady(3, "", 0);
+      expect(state.restorePendingCodeState("test-phone", "test-hash", sentAt, submittedAt), true);
+      state.onSignInSubmitted(submittedAt);
+
+      state.goBack();
+      expect(state.stage, LoginStateModel.STAGE_CODE);
+      expect(state.hasPendingRequest(), true);
+      expect(state.expirePendingCodeIfNeeded(expiry), false);
+      expect(state.phoneCodeHash, "test-hash");
+
+      long timeout = submittedAt + LoginStateModel.REQUEST_TIMEOUT_MILLIS;
+      expect(state.expirePendingRequestIfNeeded(timeout), true);
+      expect(state.expirePendingCodeIfNeeded(timeout), true);
+      expect(state.hasPendingCodeState(), false);
+      expect(state.hasPendingRequest(), false);
+      expect(state.stage, LoginStateModel.STAGE_ERROR);
+      expect(state.statusLine, "Sign-in result unknown");
     }
   }
 

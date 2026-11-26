@@ -992,8 +992,9 @@ public class ReaderStateModel {
   public boolean markLatestPendingOutboundSent(int peerKind, long peerId, int messageId, int dateSeconds) {
     HistorySlot slot;
     int index;
+    int serverIndex;
 
-    if (dateSeconds < 0) {
+    if (messageId <= 0 || dateSeconds < 0) {
       return false;
     }
     slot = findHistorySlot(peerKind, peerId);
@@ -1002,6 +1003,24 @@ public class ReaderStateModel {
     }
 
     index = latestPendingOutboundIndex(slot.messages);
+    serverIndex = messageIndexById(slot.messages, messageId);
+    if (serverIndex >= 0 && !slot.messages.items[serverIndex].pending) {
+      // History or a live update may arrive before the send acknowledgement.
+      // Retain the server row in place, even if a refresh dropped the local row.
+      if (slot.messages.items[serverIndex].dateSeconds == 0) {
+        slot.messages.items[serverIndex].dateSeconds = dateSeconds;
+      }
+      if (index >= 0) {
+        int selectedIndex = slot.messages.selectedIndex;
+        if (selectedIndex == index) {
+          selectedIndex = serverIndex;
+        }
+        slot.messages.removeAt(index);
+        slot.messages.selectedIndex = selectedIndex > index ? selectedIndex - 1 : selectedIndex;
+        updateDialogPreviewFromSlot(peerKind, peerId, slot);
+      }
+      return true;
+    }
     if (index < 0) {
       return false;
     }

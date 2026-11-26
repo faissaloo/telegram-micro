@@ -1,9 +1,9 @@
 package mtproto.recieve.upload;
 
 import mtproto.CombinatorIds;
+import mtproto.Deserialize;
 import mtproto.RPCResponse;
 import mtproto.ProtocolLimits;
-import support.ArrayPlus;
 import support.Decode;
 
 public final class RecieveUploadFile {
@@ -22,14 +22,6 @@ public final class RecieveUploadFile {
   }
 
   public static RecieveUploadFile from_rpc_response(RPCResponse response) {
-    byte[] body;
-    int offset = 0;
-    int storageFileType;
-    int mtime;
-    int byteLength;
-    int paddedLength;
-    byte[] data;
-
     if (response == null || response.body == null) {
       throw new IllegalArgumentException("Upload response is required.");
     }
@@ -40,46 +32,25 @@ public final class RecieveUploadFile {
       throw new IllegalArgumentException("Unexpected upload.File constructor.");
     }
 
-    body = response.body;
-    if (body.length < 8) {
+    byte[] body = response.body;
+    int bytesOffset = 8;
+    if (body.length <= bytesOffset) {
       throw new IllegalArgumentException("upload.File payload is truncated.");
     }
 
-    storageFileType = Decode.Little.int_decode(body, offset);
-    offset += 4;
-    if (storageFileType == 0) {
+    if (Decode.Little.int_decode(body, 0) == 0) {
       throw new IllegalArgumentException("upload.File storage type is missing.");
     }
-
-    mtime = Decode.Little.int_decode(body, offset);
-    offset += 4;
-    if (offset >= body.length) {
-      throw new IllegalArgumentException("upload.File bytes payload is missing.");
+    if ((body[bytesOffset] & 0xff) == 255) {
+      throw new IllegalArgumentException("Unsupported upload.File bytes length encoding.");
     }
-
-    byteLength = body[offset] & 0xFF;
-    offset += 1;
-    if (byteLength >= 254) {
-      if (offset + 3 > body.length) {
-        throw new IllegalArgumentException("upload.File extended bytes length is truncated.");
-      }
-      byteLength = Decode.Little.int24_decode(body, offset);
-      offset += 3;
+    if (Deserialize.bytes_length_deserialize(body, bytesOffset) != body.length - bytesOffset) {
+      throw new IllegalArgumentException("upload.File has trailing data.");
     }
-    if (byteLength < 0 || byteLength > ProtocolLimits.MAX_MEDIA_CHUNK_BYTES ||
-        offset > body.length - byteLength) {
-      throw new IllegalArgumentException("upload.File bytes payload is truncated.");
-    }
-
-    data = ArrayPlus.subarray(body, offset, byteLength);
-    paddedLength = byteLength;
-    while ((paddedLength & 3) != 0) {
-      paddedLength += 1;
-    }
-    offset += paddedLength;
-    if (offset > body.length) {
-      throw new IllegalArgumentException("upload.File padding exceeds payload length.");
-    }
-    return new RecieveUploadFile(KIND_FILE, mtime, data);
+    return new RecieveUploadFile(
+      KIND_FILE,
+      Decode.Little.int_decode(body, 4),
+      Deserialize.bytes_deserialize(body, bytesOffset, ProtocolLimits.MAX_MEDIA_CHUNK_BYTES)
+    );
   }
 }

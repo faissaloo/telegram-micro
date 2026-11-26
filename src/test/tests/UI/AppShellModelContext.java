@@ -595,6 +595,43 @@ public class AppShellModelContext {
     }
   }
 
+  public static class EditTargetStaysBoundTest extends Test {
+    public String label() {
+      return "Edit state binds a synced owned text row and never targets a different chat";
+    }
+
+    public void test() throws TestFailureException {
+      AppShellModel shell = new AppShellModel();
+      int kind = DialogListModel.PEER_CHAT;
+
+      shell.onAuthorized();
+      shell.appendLocalDialog(kind, 1, "First", "one", 0, false);
+      shell.appendLocalDialog(kind, 2, "Second", "two", 0, false);
+      shell.finishLocalDialogsLoad();
+      shell.selectDialog(0);
+      shell.beginHistoryLoadForSelected();
+      shell.appendHistoryMessage(7, "YOU", "old", true, false, false, "", "", null, 1700000001);
+      shell.appendHistoryMessage(8, "Other", "incoming", false, false, false);
+      shell.finishHistoryLoad();
+      expect(shell.prepareSelectedEdit(), false);
+      shell.focusPreviousMessage();
+      expect(shell.prepareSelectedEdit(), true);
+      expect(shell.canSubmitEdit(), true);
+      expect(shell.editText, "old");
+      expect(shell.matchesEditTarget(kind, 2, 7), false);
+      expect(shell.captureWarmState().route, AppShellModel.SCREEN_HISTORY);
+
+      shell.reader.applyLiveEditedTextUpdate(kind, 1, kind, 1, 7, "changed", true, false);
+      expect(shell.canSubmitEdit(), false);
+      expect(shell.reader.findCachedMessage(kind, 1, 7).dateSeconds, 1700000001);
+      shell.navigateStatus();
+      shell.finishEdit("Edit saved.", false);
+      expect(shell.router.currentScreen, AppShellModel.SCREEN_STATUS);
+      expect(shell.editMessageId, 0);
+      expect(shell.editText, "");
+    }
+  }
+
   public static class LinkMediaUsesExternalTargetPolicyTest extends Test {
     public String label() {
       return "App shell exposes external-open policy for selected link media";

@@ -4,6 +4,7 @@ import compose.ComposeStateModel;
 import config.RuntimeDeviceProfile;
 import discovery.DiscoveryStateModel;
 import media.MediaPlanQueue;
+import mtproto.send.messages.SendEditMessage;
 import peer.PeerActionStateModel;
 import reader.DialogListModel;
 import reader.PeerDirectory;
@@ -26,6 +27,15 @@ public class AppShellModel {
   public static final int SCREEN_PEER = 6;
   public static final int SCREEN_MEDIA = 7;
   public static final int SCREEN_MESSAGE_SEARCH = 8;
+  public static final int SCREEN_EDIT_MESSAGE = 9;
+
+  public int editPeerKind = DialogListModel.PEER_UNKNOWN;
+  public long editPeerId = 0;
+  public int editMessageId = 0;
+  public String editText = "";
+  public String editOriginalText = "";
+  public String editDetail = "";
+  public long editOperationId = 0;
 
   public static final int TARGET_RAM_BUDGET_BYTES = 256 * 1024;
   public static final int TARGET_RESERVED_BYTES = 80 * 1024;
@@ -100,6 +110,7 @@ public class AppShellModel {
     authSummary = "AUTHORIZED";
     router.navigate(SCREEN_DIALOGS);
     reader.clearAll();
+    clearEdit();
     discovery.clear();
     messageSearch.clear();
     peer.clear();
@@ -134,6 +145,7 @@ public class AppShellModel {
     sessionSummary = "RESTORING";
     router.navigate(SCREEN_STATUS);
     reader.clearAll();
+    clearEdit();
     discovery.clear();
     messageSearch.clear();
     peer.clear();
@@ -154,6 +166,7 @@ public class AppShellModel {
     sessionSummary = "HANDSHAKE PENDING";
     router.navigate(SCREEN_STATUS);
     reader.clearAll();
+    clearEdit();
     discovery.clear();
     messageSearch.clear();
     peer.clear();
@@ -592,6 +605,62 @@ public class AppShellModel {
 
   public reader.MessageListModel.Item selectedMessage() {
     return reader.selectedMessage();
+  }
+
+  public boolean prepareSelectedEdit() {
+    DialogListModel.Item dialog = selectedDialog();
+    reader.MessageListModel.Item message = selectedMessage();
+
+    if (editOperationId != 0) {
+      activeDetail = "An edit is still waiting for Telegram.";
+      return false;
+    }
+    if (router.currentScreen != SCREEN_HISTORY || dialog == null || message == null || !reader.historyLoaded ||
+        reader.historyPeerKind != dialog.peerKind || reader.historyPeerId != dialog.peerId ||
+        message.messageId <= 0 || !message.outgoing || message.pending || message.hasMedia ||
+        !SendEditMessage.isValidText(message.text)) {
+      activeDetail = "Select one of your synced, short text messages to edit.";
+      return false;
+    }
+    if (!matchesEditTarget(dialog.peerKind, dialog.peerId, message.messageId) || editDetail.length() == 0) {
+      editText = message.text;
+    }
+    editPeerKind = dialog.peerKind;
+    editPeerId = dialog.peerId;
+    editMessageId = message.messageId;
+    editOriginalText = message.text;
+    editDetail = "";
+    router.navigate(SCREEN_EDIT_MESSAGE);
+    return true;
+  }
+
+  public boolean matchesEditTarget(int peerKind, long peerId, int messageId) {
+    return editMessageId > 0 && editPeerKind == peerKind && editPeerId == peerId &&
+      editMessageId == messageId;
+  }
+
+  public boolean canSubmitEdit() {
+    reader.MessageListModel.Item current = reader.findCachedMessage(editPeerKind, editPeerId, editMessageId);
+    return authorized && editOperationId == 0 && editMessageId > 0 &&
+      router.currentScreen == SCREEN_EDIT_MESSAGE && current != null &&
+      current.outgoing && !current.pending && !current.hasMedia && editOriginalText.equals(current.text);
+  }
+
+  public void finishEdit(String detail, boolean keepDraft) {
+    editOperationId = 0;
+    editDetail = detail;
+    activeDetail = detail;
+    if (!keepDraft) {
+      editMessageId = 0;
+      editText = "";
+      editOriginalText = "";
+    }
+  }
+
+  public void clearEdit() {
+    finishEdit("", false);
+    editPeerKind = DialogListModel.PEER_UNKNOWN;
+    editPeerId = 0;
   }
 
   private boolean isSelectedMessageProtected(reader.MessageListModel.Item message) {
@@ -1778,7 +1847,7 @@ public class AppShellModel {
   public WarmStateSnapshot captureWarmState() {
     WarmStateSnapshot snapshot = new WarmStateSnapshot();
 
-    snapshot.route = router.currentScreen == SCREEN_MESSAGE_SEARCH
+    snapshot.route = router.currentScreen == SCREEN_MESSAGE_SEARCH || router.currentScreen == SCREEN_EDIT_MESSAGE
       ? SCREEN_HISTORY
       : router.currentScreen;
     reader.exportWarmState(snapshot);

@@ -101,6 +101,8 @@ public class CombinatorIds {
   public static int config = 0x330b4067;
   public static int config_modern = 0xcc1a241e;
   public static int messages_send_message = 0xfe05dc9a;
+  // Layer 214; the newer schedule_repeat_period variant has a different ID.
+  public static final int messages_edit_message = 0xdfd14005;
   public static int messages_forward_messages = 0x13704a7c;
   public static int messages_delete_messages = 0xe58e95d2;
   public static int messages_read_history = 0xe306d3a;

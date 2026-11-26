@@ -2,6 +2,7 @@ package test;
 
 import mtproto.CombinatorIds;
 import mtproto.EncryptedResponse;
+import mtproto.RPCResponse;
 import mtproto.Serializer;
 import mtproto.recieve.messages.ReaderResultParser;
 import mtproto.recieve.updates.RecieveShortTextUpdate;
@@ -300,7 +301,7 @@ public class LiveUpdateContext {
       ReaderResultParser.LiveMessageEvent event = new ReaderResultParser.LiveMessageEvent();
       byte[] body = (new Serializer())
         .append_int(CombinatorIds.update_edit_message)
-        .append_raw_bytes(textMessage(777, 2002L, 2002L, "edited"))
+        .append_raw_bytes(textMessage(777, 2002L, 2002L, "edited", 1 << 1))
         .append_int(903)
         .append_int(1)
         .append_int(1700000003)
@@ -314,6 +315,25 @@ public class LiveUpdateContext {
       expect(event.text, "edited");
       expect(event.pts, 903);
       expect(event.date, 1700000003);
+      RPCResponse ack = new RPCResponse(CombinatorIds.update_short, body);
+      expect(parser.parseEditAcknowledgement(ack, DialogListModel.PEER_USER, 2002L, 777).text, "edited");
+      expect(parser.parseEditAcknowledgement(ack, DialogListModel.PEER_USER, 2003L, 777) == null, true);
+      expect(parser.parseEditAcknowledgement(ack, DialogListModel.PEER_USER, 2002L, 778) == null, true);
+      byte[] truncated = new byte[body.length - 1];
+      System.arraycopy(body, 0, truncated, 0, truncated.length);
+      expect(parser.parseEditAcknowledgement(new RPCResponse(CombinatorIds.update_short, truncated),
+        DialogListModel.PEER_USER, 2002L, 777) == null, true);
+      byte[] editEntry = new byte[body.length - 4];
+      System.arraycopy(body, 0, editEntry, 0, editEntry.length);
+      byte[] empty = vector(new byte[][] {});
+      byte[] collection = new Serializer().append_raw_bytes(vector(new byte[][] {editEntry}))
+        .append_raw_bytes(empty).append_raw_bytes(empty).append_int(1700000003).append_int(4).end();
+      expect(parser.parseEditAcknowledgement(new RPCResponse(CombinatorIds.updates, collection),
+        DialogListModel.PEER_USER, 2002L, 777).text, "edited");
+      byte[] tooMany = new Serializer().append_raw_bytes(vector(new byte[][] {editEntry, editEntry}))
+        .append_raw_bytes(empty).append_raw_bytes(empty).append_int(1700000003).append_int(4).end();
+      expect(parser.parseEditAcknowledgement(new RPCResponse(CombinatorIds.updates, tooMany),
+        DialogListModel.PEER_USER, 2002L, 777) == null, true);
     }
   }
 

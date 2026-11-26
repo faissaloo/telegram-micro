@@ -28,5 +28,6 @@ public interface AppShellActions {
   void refreshDialogs();
   void refreshCurrentHistory();
   void sendCurrentCompose(String text);
+  void sendMessageEdit(String text);
   void reconnectSession();
 }

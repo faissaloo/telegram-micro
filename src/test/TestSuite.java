@@ -85,6 +85,7 @@ public class TestSuite {
     TestRunner.register(new ReaderContext.ParseDialogsPayloadWithCurrentDraftTest());
     TestRunner.register(new ReaderContext.ParseDialogsSliceChannelPayloadTest());
     TestRunner.register(new ReaderContext.ParseHistoryPayloadTest());
+    TestRunner.register(new ReaderContext.BuildEditMessageRequestTest());
     TestRunner.register(new ReaderContext.ParseMessageSearchPayloadTest());
     TestRunner.register(new ReaderContext.RejectOversizedMessageSearchPageTest());
     TestRunner.register(new ReaderContext.RejectNegativeHistoryMessageDateTest());
@@ -228,6 +229,7 @@ public class TestSuite {
     TestRunner.register(new AppShellModelContext.ForwardActionStagesRealForwardContextTest());
     TestRunner.register(new AppShellModelContext.ForwardContextSurvivesComposePeerSwitchTest());
     TestRunner.register(new AppShellModelContext.BeginComposeForwardStagesPendingHistoryTest());
+    TestRunner.register(new AppShellModelContext.EditTargetStaysBoundTest());
     TestRunner.register(new AppShellModelContext.LinkMediaUsesExternalTargetPolicyTest());
     TestRunner.register(new AppShellModelContext.MediaPlanningQueuesSelectedMessageTest());
     TestRunner.register(new AppShellModelContext.MediaCacheRequiresCompletePayloadTest());

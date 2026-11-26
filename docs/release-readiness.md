@@ -6,14 +6,14 @@ TelegramMicro 0.1.0 is suitable for a public developer-preview release. It is no
 
 ## Feature-surface snapshot
 
-The planning inventory currently lists 135 Telegram surfaces. Of those, 33 are labelled `foundation` and 13 are `partial`; the rest are absent or use more specific states such as parsed/skipped or metadata-only. Those counts are an inventory, not a weighted completeness score: reliable login, read, send, and recovery matter more than dozens of desktop-only features.
+The planning inventory currently lists 135 Telegram surfaces. Of those, 33 are labelled `foundation` and 14 are `partial`; the rest are absent or use more specific states such as parsed/skipped or metadata-only. Those counts are an inventory, not a weighted completeness score: reliable login, read, send, and recovery matter more than dozens of desktop-only features.
 
 | Area | Current release state | Release interpretation |
 | --- | --- | --- |
 | Build and install | Reproducible JAR/JAD, pinned patched SquirrelJME, target artifact budget | Preview-ready; physical handset installation remains unproved. |
 | Authentication | MTProto handshake, phone/code/password models, bounded SRP work, durable session, request timeout/reconnect recovery | Strong local foundation; the post-timeout recovery change has target-VM proof but not a completed live login trace. |
 | Dialogs and history | Fixed-capacity dialogs, recent bounded history, timestamps, sender/media summaries, read watermarks | Useful foundation; constructor breadth and live/device behavior remain incomplete. |
-| Text messaging | Bounded compose state, reply/forward/delete request paths, stable `random_id`, optimistic-row repair, reconnect reconciliation | Strong deterministic foundation; live radio-loss and real-device send proof remain outstanding. |
+| Text messaging | Bounded compose state, reply/forward/delete request paths, short plain-text edits, stable `random_id` for sends, optimistic-row repair, reconnect reconciliation | Strong deterministic foundation; live edit and radio-loss proof remain outstanding. |
 | Content protection | Known message, basic-group, and channel restrictions block forward/save and survive cached-state restore | Partial; private-peer rules and explicit policy-change notifications remain open. |
 | Search and discovery | Bounded peer discovery, six-row in-chat server search, and a jump to a match already cached in recent history | Paging, uncached context, and global search remain open. |
 | Updates and recovery | State/difference foundations, PTS gap detection, bounded channel difference, warm restore | P0 foundation; needs long-session and radio-loss soak evidence. |

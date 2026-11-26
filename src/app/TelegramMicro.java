@@ -38,6 +38,7 @@ import mtproto.send.channels.SendJoinChannel;
 import mtproto.send.channels.SendLeaveChannel;
 import mtproto.send.messages.SendGetDialogs;
 import mtproto.send.messages.SendForwardMessages;
+import mtproto.send.messages.SendEditMessage;
 import mtproto.send.messages.SendAcceptEncryption;
 import mtproto.send.messages.SendDiscardEncryption;
 import mtproto.send.messages.SendDeleteChannelMessages;
@@ -291,6 +292,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
   }
 
   private void clearSyncState() {
+    interruptMessageEdit();
     ensureSyncState();
     syncState.clear();
     syncStateRequestInFlight = false;
@@ -369,6 +371,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
       (appShellModel != null &&
         (appShellModel.reader.loadingDialogs || appShellModel.reader.loadingHistory)) ||
       pendingDeleteMessageId != 0 ||
+      (appShellModel != null && appShellModel.editOperationId != 0) ||
       pendingSendPeerKind != DialogListModel.PEER_UNKNOWN ||
       pendingDiscoveryQuery.length() > 0 ||
       pendingPeerInfoKind != DialogListModel.PEER_UNKNOWN ||
@@ -503,6 +506,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     // The old transport can no longer own these volatile RPC slots. The
     // compose/outbound warm state remains the durable send job and retains its
     // original random_id for an idempotent retry on the new connection.
+    interruptMessageEdit();
     clearPendingSendState();
     clearPendingHistoryState();
     if (messageSearchRequestInFlight() && appShellModel != null) {
@@ -3622,6 +3626,11 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     if (response == null || connection == null || appShellModel == null || !appShellModel.authorized) {
       return;
     }
+    if (response instanceof RPCResponse &&
+        ((RPCResponse)response).requestMethod == CombinatorIds.messages_edit_message) {
+      applyMessageEdit((RPCResponse)response);
+      return;
+    }
     handlePendingPeerActionUpdate(response);
     if (tryApplyDirectShortUpdate(response)) {
       return;
@@ -3687,6 +3696,9 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     int method = result.requestMethod;
     if (method == CombinatorIds.messages_send_message || method == CombinatorIds.messages_forward_messages) {
       return handleOutboundRpcError(code, message);
+    }
+    if (method == CombinatorIds.messages_edit_message) {
+      return handleEditError(result, code, message);
     }
     if (method == CombinatorIds.messages_read_history || method == CombinatorIds.channels_read_history) {
       return handleReadHistoryRpcError(code, message);
@@ -4452,6 +4464,123 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
       return;
     }
     appShellScreen.showCompose();
+  }
+
+  public synchronized void sendMessageEdit(String text) {
+    if (appShellModel == null || appShellScreen == null) {
+      return;
+    }
+    if (connection == null || !appShellModel.canSubmitEdit()) {
+      appShellScreen.showMessageEditProblem("Message changed or is offline. Reopen it from History.");
+      return;
+    }
+    if (readRequestInFlight() || messageSearchRequestInFlight() ||
+        differenceRequestInFlight || channelDifferenceRequestInFlight || syncStateRequestInFlight) {
+      appShellScreen.showMessageEditProblem("Wait for sync to finish, then try again.");
+      return;
+    }
+    if (!SendEditMessage.isValidText(text) || text.equals(appShellModel.editOriginalText)) {
+      appShellScreen.showMessageEditProblem("Enter different, non-blank text.");
+      return;
+    }
+    try {
+      SendGetDialogs.DialogInputPeer peer = toInputPeer(appShellModel.editPeerKind, appShellModel.editPeerId);
+      appShellModel.editOperationId = (new SendEditMessage(peer, appShellModel.editMessageId, text)).sendTracked(connection);
+    } catch (RuntimeException e) {
+      appShellScreen.showMessageEditProblem("Could not queue the edit. Try again after syncing.");
+      return;
+    }
+    appShellModel.editText = text;
+    appShellModel.editDetail = "Saving edit...";
+    appShellModel.activeDetail = appShellModel.editDetail;
+    appShellScreen.showHistory();
+  }
+
+  private boolean ownsMessageEdit(RPCResponse response) {
+    return appShellModel != null && appShellModel.editOperationId != 0 &&
+      response.operationId() == appShellModel.editOperationId;
+  }
+
+  private synchronized void interruptMessageEdit() {
+    if (appShellModel != null && appShellModel.editOperationId != 0) {
+      appShellModel.finishEdit("Edit unconfirmed. Refresh chat.", false);
+    }
+  }
+
+  private synchronized boolean handleEditError(RPCResponse response, int code, String message) {
+    if (!ownsMessageEdit(response)) {
+      return true;
+    }
+    if ("MESSAGE_NOT_MODIFIED".equals(message)) {
+      finishMessageEdit("No change. Refresh chat.", false, true);
+    } else if (code >= 500 || code <= 0) {
+      finishMessageEdit("Edit unconfirmed. Refresh chat.", false, true);
+    } else {
+      finishMessageEdit("Edit refused (" + Integer.toString(code) + ").", true, false);
+    }
+    return true;
+  }
+
+  private synchronized void applyMessageEdit(RPCResponse response) {
+    if (!ownsMessageEdit(response)) {
+      return;
+    }
+    int peerKind = appShellModel.editPeerKind;
+    long peerId = appShellModel.editPeerId;
+    int messageId = appShellModel.editMessageId;
+    ReaderResultParser.LiveMessageEvent edit = readerParser == null ? null
+      : readerParser.parseEditAcknowledgement(response, peerKind, peerId, messageId);
+    if (edit == null) {
+      finishMessageEdit("Edit unconfirmed. Refresh chat.", false, true);
+      return;
+    }
+
+    ensureSyncState();
+    boolean stale;
+    boolean continuous;
+    if (peerKind == DialogListModel.PEER_CHANNEL) {
+      ChannelSyncState.Entry channel = appShellModel.reader.channelSync.find(peerId);
+      stale = channel != null && channel.hasState && edit.pts <= channel.pts;
+      continuous = channel != null && channel.hasState && appShellModel.reader.channelSync.noteAcknowledgement(
+        peerId, edit.pts, edit.ptsCount);
+    } else {
+      stale = syncState.hasState && edit.pts <= syncState.pts;
+      continuous = syncState.hasState && syncState.notePtsAcknowledgement(edit.pts, edit.ptsCount, syncState.date);
+    }
+    if (!continuous) {
+      finishMessageEdit("Edit accepted. Syncing chat.", false, true);
+      return;
+    }
+    if (!stale) {
+      appShellModel.reader.applyLiveEditedTextUpdate(peerKind, peerId, edit.senderPeerKind, edit.senderPeerId,
+        messageId, edit.text, true, false, "", "", null, 0);
+      applyMessageProtection(edit);
+    }
+    appShellModel.updateReaderSummary();
+    syncShellRuntimeState();
+    persistWarmState();
+    finishMessageEdit("Edit saved.", false, false);
+  }
+
+  private void finishMessageEdit(String detail, boolean keepDraft, boolean catchUp) {
+    int peerKind = appShellModel.editPeerKind;
+    long peerId = appShellModel.editPeerId;
+    appShellModel.finishEdit(detail, keepDraft);
+    if (appShellScreen != null && appShellModel.router.currentScreen == AppShellModel.SCREEN_HISTORY &&
+        appShellModel.reader.historyPeerKind == peerKind && appShellModel.reader.historyPeerId == peerId) {
+      appShellScreen.showHistory();
+    }
+    if (catchUp) {
+      if (peerKind == DialogListModel.PEER_CHANNEL) {
+        requestChannelDifferenceFor(findDialog(peerKind, peerId), detail);
+      } else {
+        ensureSyncState();
+        syncState.markNeedsDifference();
+        requestUpdatesDifference(detail);
+      }
+    } else {
+      requestVisibleHistoryRead();
+    }
   }
 
   public void openSelectedMessageMediaExternally() {

@@ -685,6 +685,41 @@ public class ReaderContext {
     }
   }
 
+  public static class BuildEditMessageRequestTest extends Test {
+    public String label() {
+      return "Text edit RPC carries the exact peer and message ID with bounded plain text";
+    }
+
+    public void test() throws TestFailureException {
+      SendGetDialogs.DialogInputPeer peer = SendGetDialogs.DialogInputPeer.chat(77L);
+      byte[] body = new mtproto.send.messages.SendEditMessage(peer, 8, "edit").message_data.end();
+      expect(Decode.Little.int_decode(body, 0), 0xdfd14005);
+      expect(Decode.Little.int_decode(body, 4), (1 << 11) | (1 << 1));
+      expect(Decode.Little.int_decode(body, 8), CombinatorIds.input_peer_chat);
+      expect(Decode.Little.long_decode(body, 12), 77L);
+      expect(Decode.Little.int_decode(body, 20), 8);
+      expect((int)body[24], 4);
+      expect((int)body[25], (int)'e');
+      expect(body.length, 32);
+      char[] tooLong = new char[reader.MessageListModel.TEXT_MAX];
+      for (int i = 0; i < tooLong.length; ++i) {
+        tooLong[i] = 'x';
+      }
+      expectRejected(peer, 8, new String(tooLong));
+      expectRejected(peer, 0, "edit");
+      expectRejected(peer, 8, "  ");
+    }
+
+    private void expectRejected(SendGetDialogs.DialogInputPeer peer, int id, String text) {
+      try {
+        new mtproto.send.messages.SendEditMessage(peer, id, text);
+        expect(true, false);
+      } catch (IllegalArgumentException expected) {
+        expect(true, true);
+      }
+    }
+  }
+
   public static class BuildReadHistoryRequestTest extends Test {
     public String label() {
       return "Can build bounded private and channel read-history requests";

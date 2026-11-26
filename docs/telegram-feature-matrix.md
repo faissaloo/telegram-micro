@@ -65,7 +65,7 @@ Prefer work with high everyday frequency, recovery or compliance value, existing
 | Replies | `foundation` outbound context | P0/P1; render a bounded reply preview in history later. |
 | Forward messages | `foundation` | P0/P1; honor protected-content failures explicitly. |
 | Delete messages | `foundation` | P0/P1; add destructive confirmation and revoke-scope clarity. |
-| Edit sent messages | live edits parsed; outbound edit absent | `later`; bounded text-only edit with preserved original timestamp. |
+| Edit sent messages | `partial`; edit one owned, synced plain-text row (up to 95 characters), with request and message binding and the original cached timestamp preserved | Expand to caption/entity-preserving edits only with complete source data. No automatic replay of an unconfirmed edit after reconnect. |
 | Local compose draft | `foundation` | Draft and reply/forward context survive interruption; a single in-flight job temporarily locks mutation to avoid duplicating the payload in Nokia-class RAM. |
 | Server-synced drafts | parsed/ignored | `later`; one bounded draft per retained dialog. |
 | Message search within a chat | `foundation` | `messages.search` uses a 48-character query and 6 pooled ephemeral rows. Back preserves chat selection. `Go to message` focuses a same-peer match already in the recent history window without a fetch or read acknowledgement. Pagination, uncached context, and live/device proof remain. |

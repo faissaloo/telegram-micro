@@ -313,6 +313,12 @@ public class ReaderStateModel {
     return index >= 0 && slot.messages.items[index].protectedContent;
   }
 
+  public MessageListModel.Item findCachedMessage(int peerKind, long peerId, int messageId) {
+    HistorySlot slot = findHistorySlot(peerKind, peerId);
+    int index = slot == null ? -1 : messageIndexById(slot.messages, messageId);
+    return index >= 0 ? slot.messages.items[index] : null;
+  }
+
   public void protectMessage(int peerKind, long peerId, int messageId) {
     HistorySlot slot = findHistorySlot(peerKind, peerId);
     int index = slot == null ? -1 : messageIndexById(slot.messages, messageId);

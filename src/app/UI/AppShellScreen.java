@@ -12,6 +12,7 @@ import javax.microedition.midlet.MIDlet;
 
 import compose.ComposeStateModel;
 import discovery.DiscoveryStateModel;
+import mtproto.send.messages.SendEditMessage;
 import peer.PeerActionStateModel;
 import reader.DialogListModel;
 import reader.MessageListModel;
@@ -36,6 +37,7 @@ public class AppShellScreen implements CommandListener {
   private Form messageSearchDetailForm;
   private Form peerForm;
   private TextField composeField;
+  private TextBox messageEditBox;
   private final char[] messageSearchTimeBuffer = new char[MessageTime.LABEL_LENGTH];
 
   private final Command refreshCommand = new Command("Refresh", Command.SCREEN, 1);
@@ -53,6 +55,8 @@ public class AppShellScreen implements CommandListener {
   private final Command reconnectCommand = new Command("Reconnect", Command.SCREEN, 9);
   private final Command searchCommand = new Command("Search", Command.OK, 1);
   private final Command editCommand = new Command("Edit", Command.SCREEN, 2);
+  private final Command editMessageCommand = new Command("Edit message", Command.SCREEN, 5);
+  private final Command saveEditCommand = new Command("Save edit", Command.OK, 1);
   private final Command openCommand = new Command("Open", Command.OK, 1);
   private final Command goToMessageCommand = new Command("Go to message", Command.OK, 1);
   private final Command sendCommand = new Command("Send", Command.OK, 1);
@@ -79,7 +83,9 @@ public class AppShellScreen implements CommandListener {
   }
 
   public void showCurrent() {
-    if (model.router.currentScreen == AppShellModel.SCREEN_COMPOSE) {
+    if (model.router.currentScreen == AppShellModel.SCREEN_EDIT_MESSAGE) {
+      showMessageEdit();
+    } else if (model.router.currentScreen == AppShellModel.SCREEN_COMPOSE) {
       showCompose();
     } else if (model.router.currentScreen == AppShellModel.SCREEN_HISTORY) {
       showHistory();
@@ -105,6 +111,7 @@ public class AppShellScreen implements CommandListener {
   }
 
   public void showHistory() {
+    messageEditBox = null;
     model.navigateHistory();
     rebuildHistory();
     display.setCurrent(historyCanvas);
@@ -120,6 +127,25 @@ public class AppShellScreen implements CommandListener {
     model.navigateCompose();
     rebuildCompose();
     display.setCurrent(composeForm);
+  }
+
+  private void showMessageEdit() {
+    if (messageEditBox == null) {
+      messageEditBox = new TextBox("Edit as plain text", model.editText, SendEditMessage.TEXT_MAX, TextField.ANY);
+      messageEditBox.addCommand(saveEditCommand);
+      messageEditBox.addCommand(searchBackCommand);
+      messageEditBox.setCommandListener(this);
+    }
+    display.setCurrent(messageEditBox);
+  }
+
+  public void showMessageEditProblem(String detail) {
+    if (messageEditBox != null && display.getCurrent() == messageEditBox) {
+      javax.microedition.lcdui.Alert warning = new javax.microedition.lcdui.Alert("Edit message");
+      warning.setString(detail);
+      warning.setTimeout(javax.microedition.lcdui.Alert.FOREVER);
+      display.setCurrent(warning, messageEditBox);
+    }
   }
 
   public void showDiscovery() {
@@ -194,6 +220,7 @@ public class AppShellScreen implements CommandListener {
       historyCanvas.addCommand(searchCommand);
       historyCanvas.addCommand(replyCommand);
       historyCanvas.addCommand(forwardCommand);
+      historyCanvas.addCommand(editMessageCommand);
       historyCanvas.addCommand(peerCommand);
       historyCanvas.addCommand(composeCommand);
       historyCanvas.addCommand(reconnectCommand);
@@ -566,6 +593,29 @@ public class AppShellScreen implements CommandListener {
   }
 
   public void commandAction(Command command, Displayable displayable) {
+    if (messageEditBox != null && displayable == messageEditBox && display.getCurrent() == messageEditBox) {
+      if (command == searchBackCommand) {
+        model.clearEdit();
+        showHistory();
+      } else if (command == saveEditCommand && actions != null) {
+        actions.sendMessageEdit(messageEditBox.getString());
+      }
+      return;
+    }
+    if (displayable == historyCanvas && command == editMessageCommand) {
+      if (display.getCurrent() != historyCanvas) {
+        return;
+      }
+      if (model.prepareSelectedEdit()) {
+        showMessageEdit();
+      } else {
+        javax.microedition.lcdui.Alert warning = new javax.microedition.lcdui.Alert("Edit message");
+        warning.setString(model.activeDetail);
+        warning.setTimeout(javax.microedition.lcdui.Alert.FOREVER);
+        display.setCurrent(warning, historyCanvas);
+      }
+      return;
+    }
     if (displayable == composeForm) {
       syncVisibleState();
     }

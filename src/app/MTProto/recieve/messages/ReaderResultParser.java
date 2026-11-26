@@ -629,6 +629,36 @@ public final class ReaderResultParser {
     }
   }
 
+  public LiveMessageEvent parseEditAcknowledgement(RPCResponse response, int peerKind, long peerId, int messageId) {
+    LiveMessageEvent event;
+
+    if (response == null || peerId == 0 || messageId <= 0 ||
+        peerKind == DialogListModel.PEER_UNKNOWN) {
+      return null;
+    }
+    if (response.type == CombinatorIds.update_short) {
+      event = new LiveMessageEvent();
+      if (!parseShortUpdateEnvelope(response.type, response.body, event)) {
+        return null;
+      }
+    } else {
+      // A richer reply needs normal catch-up rather than selectively
+      // advancing one checkpoint and dropping accompanying updates.
+      LiveUpdateBatch batch = new LiveUpdateBatch(1, 8);
+      if (!parseUpdateCollection(response.type, response.body, batch) ||
+          batch.count != 1 || batch.secretCount != 0) {
+        return null;
+      }
+      event = batch.events[0];
+    }
+    if (event.kind != LiveMessageEvent.KIND_EDIT || event.peerKind != peerKind ||
+        event.peerId != peerId || event.messageId != messageId || !event.outgoing ||
+        event.hasMedia || event.ptsCount <= 0 || event.pts <= event.ptsCount) {
+      return null;
+    }
+    return event;
+  }
+
   public boolean parseUpdateCollection(int outerType, byte[] body, LiveUpdateBatch out) {
     TLReader reader;
     int updateCount;

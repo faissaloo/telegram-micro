@@ -1,47 +1,27 @@
 package mtproto.recieve;
 
-import bouncycastle.BigInteger;
-
-import support.Integer128;
-import support.Integer256;
-import support.Utf8String;
-import support.ByteArrayPlus;
-import support.ArrayPlus;
-import support.Decode;
-import support.Encode;
-import support.Debug;
-
-import crypto.SHA1;
-import crypto.AES256IGE;
-
-import mtproto.EncryptedResponse;
-import mtproto.TypeMismatchException;
 import mtproto.CombinatorIds;
-import mtproto.Deserialize;
+import mtproto.EncryptedResponse;
+import mtproto.ProtocolLimits;
+import support.Decode;
 
-//rpc_result#f35c6d01 req_msg_id:long result:Object = RpcResult;
-public class RecieveRpcResult {
-  public static RecieveRpcResult from_encrypted_message(EncryptedResponse message) throws TypeMismatchException {
-    int skip = 0;
-    byte[] data = message.data;
-    int message_type = message.type;
+public final class RecieveRpcResult {
+  public static final int REQUEST_ID_BYTES = 8;
 
-    if (message_type == CombinatorIds.rpc_result) {
-      // req_msg_id:long result:Object = RpcResult;
-      long req_msg_id = Decode.Little.long_decode(data, skip);
-      skip += 8;
-      byte[] result = ArrayPlus.subarray(data, skip, data.length-skip);
-      return new RecieveRpcResult(req_msg_id, result);
-    } else {
-      throw new TypeMismatchException("Expected a %(rpc_result)");
-    }
+  private RecieveRpcResult() {
   }
-  
-  public long req_msg_id;
-  public byte[] body;
-  
-  public RecieveRpcResult(long req_msg_id, byte[] body) {
-    this.req_msg_id = req_msg_id;
-    this.body = body;
+
+  /** Checks the rpc_result envelope before the result body is copied. */
+  public static long requestId(EncryptedResponse message) {
+    if (message == null || message.type != CombinatorIds.rpc_result ||
+        message.data == null || message.data.length < REQUEST_ID_BYTES + 4 ||
+        message.data.length - REQUEST_ID_BYTES > ProtocolLimits.MAX_INFLATED_BYTES) {
+      throw new IllegalArgumentException("Invalid RPC result envelope.");
+    }
+    long id = Decode.Little.long_decode(message.data, 0);
+    if (id == 0 || (id & 3L) != 0) {
+      throw new IllegalArgumentException("Invalid RPC request message ID.");
+    }
+    return id;
   }
 }

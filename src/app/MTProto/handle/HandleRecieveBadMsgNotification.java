@@ -19,15 +19,12 @@ public class HandleRecieveBadMsgNotification extends MTProtoCallback {
   public void execute(Response response) {
     EncryptedResponse encrypted_response = (EncryptedResponse)response;
     RecieveBadMsgNotification bad_msg_notification = RecieveBadMsgNotification.from_encrypted_message(encrypted_response);
-    connection.noteRejectedMessageId(bad_msg_notification.bad_msg_id);
-    if (bad_msg_notification.has_new_server_salt) {
-      connection.server_salt = bad_msg_notification.new_server_salt;
-    }
-
     if ((bad_msg_notification.has_new_server_salt ||
         bad_msg_notification.error_code == 16 ||
         bad_msg_notification.error_code == 17) &&
-        connection.retryPendingRequest()) {
+        connection.retryRejectedRequest(bad_msg_notification.bad_msg_id,
+          bad_msg_notification.bad_msg_seqno, bad_msg_notification.has_new_server_salt,
+          bad_msg_notification.new_server_salt)) {
       System.out.println(
         "ERROR: BAD MSG; ID = "+Long.toString(bad_msg_notification.bad_msg_id)+
         "; SEQNO = "+Integer.toString(bad_msg_notification.bad_msg_seqno)+

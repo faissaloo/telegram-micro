@@ -16,7 +16,7 @@ The planning inventory currently lists 131 Telegram surfaces. Of those, 33 are l
 | Text messaging | Bounded compose state, reply/forward/delete request paths, stable `random_id`, optimistic-row repair, reconnect reconciliation | Strong deterministic foundation; live radio-loss and real-device send proof remain outstanding. |
 | Search and discovery | Bounded peer discovery, six-row in-chat server search, and a jump to a match already cached in recent history | Paging, uncached context, and global search remain open. |
 | Updates and recovery | State/difference foundations, PTS gap detection, bounded channel difference, warm restore | P0 foundation; needs long-session and radio-loss soak evidence. |
-| Media | Metadata plus limited same-DC download planning/chunks | Partial; no general upload, cross-DC/CDN completion, thumbnail pipeline, or broad playback. |
+| Media | Metadata and bounded same-DC downloads that match responses to the requesting operation and check completeness before caching | Partial. Cross-DC and CDN completion, upload, thumbnails, and playback remain open. |
 | Secret chats | Request/accept/discard and bounded key-state foundations | Not encrypted-message support; sequence, rekey, TTL, and encrypted payload handling are absent. |
 | Hosted usability | 240x320 keypad-first screens, character input, and semantic softkey footer | An offline graphical run exercises current menu command activation and captures the search-to-history transition. The native footer layout and physical keypad still need separate proof. |
 | Runtime profiles | Ideal plus named Nokia/Jbed/JBlend/J9/Jeode/Sony Ericsson identities | Profiles are identity-only until authoritative device probes justify quirks. |
@@ -37,6 +37,6 @@ The planning inventory currently lists 131 Telegram surfaces. Of those, 33 are l
 3. Capture the hosted semantic softkey footer from a real X display and exercise left, right, and Options actions.
 4. Add a bounded long-session soak and a larger constructor/error fixture corpus.
 5. Prove DC migration/export-import and clarify the supported media subset.
-6. Verify that a cancelled request's late response cannot be applied to a newer request, and that a callback can queue a follow-up without losing its retry state. Track the request ID end to end through RPC dispatch. See [roadmap](parity-roadmap.md).
+6. Exercise request matching and retry ownership during live DC migration, bad-salt recovery, media cancellation, and concurrent catch-up. Offline regressions cover a canceled request's late result and a callback that queues its follow-up. See [roadmap](parity-roadmap.md).
 
 The detailed disposition remains in [telegram-feature-matrix.md](telegram-feature-matrix.md); the ordered engineering backlog remains in [parity-roadmap.md](parity-roadmap.md).

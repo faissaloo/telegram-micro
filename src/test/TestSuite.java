@@ -59,6 +59,11 @@ public class TestSuite {
     TestRunner.register(new ReaderContext.BuildMessageSearchRequestTest());
     TestRunner.register(new ReaderContext.BuildReadHistoryRequestTest());
     TestRunner.register(new OutboundContext.BuildSendMessageRequestTest());
+    TestRunner.register(new RpcRequestTrackerContext.MatchesExactRequestAndSequenceTest());
+    TestRunner.register(new RpcRequestTrackerContext.RejectsCapacityAndPayloadOverflowAtomicallyTest());
+    TestRunner.register(new RpcRequestTrackerContext.CancelledReplyCannotRetireFollowUpTest());
+    TestRunner.register(new RpcDispatchContext.LateResultAndChainedRetryTest());
+    TestRunner.register(new RpcDispatchContext.NonRetryableAndTruncatedResultTest());
     TestRunner.register(new OutboundContext.BuildReplySendMessageRequestTest());
     TestRunner.register(new OutboundContext.BuildForwardMessagesRequestTest());
     TestRunner.register(new OutboundContext.ParseUpdateShortSentMessageTest());
@@ -224,6 +229,7 @@ public class TestSuite {
     TestRunner.register(new AppShellModelContext.BeginComposeForwardStagesPendingHistoryTest());
     TestRunner.register(new AppShellModelContext.LinkMediaUsesExternalTargetPolicyTest());
     TestRunner.register(new AppShellModelContext.MediaPlanningQueuesSelectedMessageTest());
+    TestRunner.register(new AppShellModelContext.MediaCacheRequiresCompletePayloadTest());
     TestRunner.register(new AppShellModelContext.MediaQueueCanBeClearedTest());
     TestRunner.register(new AppShellModelContext.DiscoverySearchFindsCachedPeerTest());
     TestRunner.register(new AppShellModelContext.DiscoveryComposeOpensPeerWithoutDialogTest());

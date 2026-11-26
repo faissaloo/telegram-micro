@@ -1,5 +1,6 @@
 package test;
 
+import media.MediaPlanQueue;
 import media.MediaReference;
 import reader.DialogListModel;
 import session.FailureLog;
@@ -603,6 +604,38 @@ public class AppShellModelContext {
       expect(shell.mediaSummary, "1 QUEUED");
       expect(shell.isSelectedMessageMediaPlanned(), true);
       expect(shell.mediaDetail.indexOf("PHOTO") >= 0, true);
+    }
+  }
+
+  public static class MediaCacheRequiresCompletePayloadTest extends Test {
+    public String label() {
+      return "Media cache rejects incomplete downloads before replacing saved data";
+    }
+
+    public void test() throws TestFailureException {
+      MediaPlanQueue queue = new MediaPlanQueue();
+      int kind = DialogListModel.PEER_USER;
+      long peer = 1L;
+      byte[] first = new byte[] {1};
+      byte[] complete = new byte[] {3, 4};
+
+      expect(queue.enqueue(kind, peer, 10, "Alice", "PHOTO", "", null), true);
+      expect(queue.markReadyOwned(kind, peer, 10, first, 0), true);
+      expect(queue.entryFor(kind, peer, 10).expectedBytes, first.length);
+      expect(queue.enqueue(kind, peer, 11, "Alice", "FILE", "", null), true);
+      expect(queue.markLoading(kind, peer, 11, complete.length), true);
+
+      expect(queue.markReadyOwned(kind, peer, 11, new byte[] {3}, complete.length), false);
+      expect(queue.markReadyOwned(kind, peer, 11, new byte[] {3, 4, 5}, complete.length), false);
+      expect(queue.entryFor(kind, peer, 11).status, MediaPlanQueue.STATUS_LOADING);
+      expect(queue.entryFor(kind, peer, 11).data == null, true);
+      expect(queue.entryFor(kind, peer, 10).data == first, true);
+      expect(queue.totalStoredBytes(), first.length);
+
+      expect(queue.markReadyOwned(kind, peer, 11, complete, complete.length), true);
+      expect(queue.entryFor(kind, peer, 11).status, MediaPlanQueue.STATUS_READY);
+      expect(queue.entryFor(kind, peer, 11).data == complete, true);
+      expect(queue.totalStoredBytes(), complete.length);
     }
   }
 

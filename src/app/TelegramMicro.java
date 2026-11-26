@@ -137,7 +137,6 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
   private int pendingPeerActionType = PEER_ACTION_NONE;
   private int pendingPeerActionKind = DialogListModel.PEER_UNKNOWN;
   private long pendingPeerActionId = 0;
-  private long pendingPeerActionStartedAtMs = 0;
   private long pendingChannelDifferencePeerId = 0;
   private boolean resumeOutboundAfterDialogs = false;
   private boolean outboundResumeSyncReady = false;
@@ -159,6 +158,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
   private int pendingMediaPeerKind = DialogListModel.PEER_UNKNOWN;
   private long pendingMediaPeerId = 0;
   private int pendingMediaMessageId = 0;
+  private long pendingMediaOperationId;
   private final MediaReference pendingMediaReference = new MediaReference();
   private byte[] pendingMediaBuffer = null;
   private int pendingMediaBufferLength = 0;
@@ -302,6 +302,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     clearPendingPeerAction();
     clearPendingDeleteState();
     clearPendingReadState();
+    clearPendingMediaDownload();
     pendingSelectedPeerKind = DialogListModel.PEER_UNKNOWN;
     pendingSelectedPeerId = 0;
     pendingChannelDifferencePeerId = 0;
@@ -384,7 +385,6 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     pendingPeerActionType = PEER_ACTION_NONE;
     pendingPeerActionKind = DialogListModel.PEER_UNKNOWN;
     pendingPeerActionId = 0;
-    pendingPeerActionStartedAtMs = 0;
     clearPendingSecretAction();
   }
 
@@ -392,7 +392,6 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     pendingPeerActionType = actionType;
     pendingPeerActionKind = peerKind;
     pendingPeerActionId = peerId;
-    pendingPeerActionStartedAtMs = System.currentTimeMillis();
   }
 
   private void clearRememberedSelectedDialog() {
@@ -510,6 +509,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
       appShellModel.onMessageSearchFailed("Message search was interrupted; retry after reconnecting.");
     }
     clearPendingMessageSearch();
+    interruptMediaDownload();
     syncStateRequestInFlight = false;
     differenceRequestInFlight = false;
     channelDifferenceRequestInFlight = false;
@@ -688,6 +688,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
           if (generation != connectionGeneration) {
             return;
           }
+          reconnectRetryRequest = null;
           recordFailure(FailureLog.CATEGORY_NETWORK, FailureLog.SEVERITY_ERROR, -301, generation);
           if (shouldAttemptAuthorizedReconnect()) {
             if (scheduleAuthorizedReconnect("Connection failed: " + e.toString(), -301)) {
@@ -800,58 +801,38 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
       if (!loginScreen.isCurrentConnection(connection)) {
         return;
       }
-      RecieveRPCError rpc_error = RecieveRPCError.from_rpc_response((RPCResponse)response);
-      String error_message = safeAscii(rpc_error.error_message);
-      if ("SESSION_PASSWORD_NEEDED".equals(error_message) &&
+      if (!(response instanceof RPCResponse)) {
+        return;
+      }
+      RPCResponse result = (RPCResponse)response;
+      int method = result.requestMethod;
+      if (method == 0) {
+        return;
+      }
+      RecieveRPCError error = RecieveRPCError.from_rpc_response(result);
+      String message = safeAscii(error.error_message);
+      if (method == CombinatorIds.sign_in && "SESSION_PASSWORD_NEEDED".equals(message) &&
           !midlet.isAuthorizedSessionActive()) {
-        connection.clearPendingRetryRequest();
         loginScreen.onPasswordParametersRequested();
         (new SendGetPassword()).send(connection);
         return;
       }
-      if (midlet.handleLoginDcMigration(rpc_error, error_message)) {
+      if ((method == CombinatorIds.send_code || method == CombinatorIds.sign_in) &&
+          result.retryRequest != null &&
+          midlet.handleLoginDcMigration(error, result.retryRequest)) {
         return;
       }
-      if (midlet.handleResumeRpcError(rpc_error.error_code, error_message)) {
-        connection.clearPendingRetryRequest();
+      if (midlet.handleResumeRpcError(error.error_code, message) ||
+          midlet.handleOperationRpcError(result, error.error_code, message)) {
         return;
       }
-      if (midlet.handleOutboundRpcError(rpc_error.error_code, error_message)) {
-        connection.clearPendingRetryRequest();
-        return;
-      }
-      if (midlet.handleReadHistoryRpcError(rpc_error.error_code, error_message)) {
-        connection.clearPendingRetryRequest();
-        return;
-      }
-      if (midlet.handleMessageSearchRpcError(rpc_error.error_code, error_message)) {
-        connection.clearPendingRetryRequest();
-        return;
-      }
-      if (midlet.handleDiscoveryRpcError(rpc_error.error_code, error_message)) {
-        connection.clearPendingRetryRequest();
-        return;
-      }
-      if (midlet.handlePeerRpcError(rpc_error.error_code, error_message)) {
-        connection.clearPendingRetryRequest();
-        return;
-      }
-      if (midlet.handleDeleteRpcError(rpc_error.error_code, error_message)) {
-        connection.clearPendingRetryRequest();
-        return;
-      }
-      if (midlet.handleMediaRpcError(rpc_error.error_code, error_message)) {
-        connection.clearPendingRetryRequest();
-        return;
-      }
-      connection.clearPendingRetryRequest();
       if (appShellModel.authorized) {
-        midlet.recordFailure(FailureLog.CATEGORY_READER, FailureLog.SEVERITY_ERROR, rpc_error.error_code, 0);
-        appShellModel.onReaderFailure("RPC " + Integer.toString(rpc_error.error_code) + ": " + error_message);
+        midlet.recordFailure(FailureLog.CATEGORY_READER, FailureLog.SEVERITY_ERROR, error.error_code, method);
+        appShellModel.activeDetail = "RPC " + Integer.toString(error.error_code) + ": " + message;
         appShellScreen.showCurrent();
         return;
       }
-      loginScreen.onRpcError(rpc_error.error_code, error_message);
+      loginScreen.onRpcError(error.error_code, message);
     }
   }
 
@@ -1003,7 +984,9 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     }
 
     public void execute(Response response) {
-      midlet.applyShortSentMessage((RPCResponse)response);
+      if (response instanceof RPCResponse) {
+        midlet.applyShortSentMessage((RPCResponse)response);
+      }
     }
   }
 
@@ -1337,15 +1320,12 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     if (reconnectRetryRequest != null && connection != null) {
       MTProtoConnection.PendingRetryRequest retry = reconnectRetryRequest;
       reconnectRetryRequest = null;
-      connection.restorePendingRetryRequest(retry);
-      if (connection.retryPendingRequest()) {
-        loginScreen.onUserVisibleError(
-          "Retrying request",
-          "Telegram requested DC " + Integer.toString(config.this_dc) + ". Retrying the last login request."
-        );
-        loginScreen.show();
-        return;
-      }
+      loginScreen.onUserVisibleError(
+        "Retrying request",
+        "Telegram requested DC " + Integer.toString(config.this_dc) + ". Retrying the last login request."
+      );
+      connection.sendMigrationRetry(retry);
+      return;
     }
     if (!restoreAuthorizedPending && !reconnectAuthorizedPending) {
       return;
@@ -1549,9 +1529,9 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     return true;
   }
 
-  private boolean handleLoginDcMigration(RecieveRPCError rpcError, String message) {
+  private boolean handleLoginDcMigration(RecieveRPCError rpcError,
+      MTProtoConnection.PendingRetryRequest retryRequest) {
     RecieveConfig.DCOption targetDc;
-    MTProtoConnection.PendingRetryRequest retryRequest;
     MTProtoConnection oldConnection;
     int migrateDcId = rpcError.migrate_dc_id();
 
@@ -1564,22 +1544,10 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
 
     targetDc = connection.current_config.find_preferred_dc_option(migrateDcId);
     if (targetDc == null) {
-      connection.clearPendingRetryRequest();
       loginScreen.onUserVisibleError(
         "DC migration unavailable",
         "Telegram requested DC " + Integer.toString(migrateDcId) + " but no endpoint was available."
       );
-      loginScreen.show();
-      return true;
-    }
-
-    retryRequest = connection.capturePendingRetryRequest();
-    if (retryRequest == null && loginScreen != null) {
-      retryRequest = loginScreen.capturePendingRetryRequest();
-    }
-    if (retryRequest == null) {
-      connection.clearPendingRetryRequest();
-      loginScreen.onUserVisibleError("DC migration required", message);
       loginScreen.show();
       return true;
     }
@@ -1980,15 +1948,22 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
   }
 
   private void applyPeerInfo(RPCResponse response) {
-    ReaderResultParser.PeerInfoResult info = new ReaderResultParser.PeerInfoResult();
     String detail;
     int expectedPeerKind = pendingPeerInfoKind;
     long expectedPeerId = pendingPeerInfoId;
+    int expectedMethod = expectedPeerKind == DialogListModel.PEER_USER
+      ? CombinatorIds.users_get_full_user
+      : expectedPeerKind == DialogListModel.PEER_CHAT
+        ? CombinatorIds.messages_get_full_chat
+        : expectedPeerKind == DialogListModel.PEER_CHANNEL
+          ? CombinatorIds.channels_get_full_channel : 0;
 
-    clearPendingPeerInfo();
-    if (readerParser == null || appShellModel == null || expectedPeerId == 0) {
+    if (readerParser == null || appShellModel == null || expectedPeerId == 0 ||
+        expectedMethod == 0 || response.requestMethod != expectedMethod) {
       return;
     }
+    clearPendingPeerInfo();
+    ReaderResultParser.PeerInfoResult info = new ReaderResultParser.PeerInfoResult();
     if (!readerParser.parsePeerInfo(response, expectedPeerKind, expectedPeerId, info)) {
       appShellModel.notePeerError("Peer info parse failed: " + readerParser.lastError());
       if (appShellScreen != null && appShellModel.router.currentScreen == AppShellModel.SCREEN_PEER) {
@@ -2014,7 +1989,10 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     SecretChatResultParser parser;
     SecretChatResultParser.Result result;
 
-    if (appShellModel == null || appShellScreen == null || pendingPeerActionType != PEER_ACTION_SECRET) {
+    int expectedMethod = pendingSecretExponentValid
+      ? CombinatorIds.messages_request_encryption : CombinatorIds.messages_accept_encryption;
+    if (appShellModel == null || appShellScreen == null ||
+        pendingPeerActionType != PEER_ACTION_SECRET || response.requestMethod != expectedMethod) {
       return;
     }
 
@@ -2220,16 +2198,19 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     SecretChatDirectory.Item existing;
     SecretChatResultParser.Result result;
 
-    if (pendingReadPeerKind == DialogListModel.PEER_CHANNEL && pendingReadMaxId > 0) {
-      applyReadHistoryBoolean(response);
+    if (response.requestMethod == CombinatorIds.channels_read_history) {
+      if (pendingReadPeerKind == DialogListModel.PEER_CHANNEL && readRequestInFlight()) {
+        applyReadHistoryBoolean(response);
+      }
       return;
     }
-    if (appShellModel == null ||
+    if (response.requestMethod != CombinatorIds.messages_discard_encryption ||
+        appShellModel == null ||
         appShellScreen == null ||
         pendingPeerActionType != PEER_ACTION_SECRET_DISCARD) {
       return;
     }
-    if (response == null || response.type != CombinatorIds.bool_true) {
+    if (response.type != CombinatorIds.bool_true) {
       appShellModel.notePeerError("Telegram refused to discard the secret chat.");
       clearPendingPeerAction();
       appShellScreen.showPeer();
@@ -2263,11 +2244,16 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     boolean removed;
     String title;
 
-    if (pendingReadPeerKind != DialogListModel.PEER_UNKNOWN && pendingReadMaxId > 0) {
-      applyReadHistoryAffected(response);
+    if (response.requestMethod == CombinatorIds.messages_read_history) {
+      if (pendingReadPeerKind != DialogListModel.PEER_CHANNEL && readRequestInFlight()) {
+        applyReadHistoryAffected(response);
+      }
       return;
     }
-    if (appShellModel == null || appShellScreen == null || messageId == 0) {
+    int expectedMethod = peerKind == DialogListModel.PEER_CHANNEL
+      ? CombinatorIds.channels_delete_messages : CombinatorIds.messages_delete_messages;
+    if (response.requestMethod != expectedMethod ||
+        appShellModel == null || appShellScreen == null || messageId == 0) {
       return;
     }
 
@@ -2482,8 +2468,14 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     if (readerParser == null || appShellModel == null) {
       return;
     }
-    if (messageSearchRequestInFlight()) {
-      applyMessageSearch(response);
+    if (response.requestMethod == CombinatorIds.messages_search) {
+      if (messageSearchRequestInFlight()) {
+        applyMessageSearch(response);
+      }
+      return;
+    }
+    if (response.requestMethod != CombinatorIds.messages_get_history ||
+        pendingHistoryPeerKind == DialogListModel.PEER_UNKNOWN || pendingHistoryPeerId == 0) {
       return;
     }
     if (!readerParser.applyHistory(response, appShellModel.reader, pendingHistoryPeerKind, pendingHistoryPeerId)) {
@@ -2603,6 +2595,11 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
       return;
     }
     if (pendingSendPeerKind == DialogListModel.PEER_UNKNOWN || pendingSendPeerId == 0) {
+      return;
+    }
+    int expectedMethod = appShellModel.compose.hasForwardSource()
+      ? CombinatorIds.messages_forward_messages : CombinatorIds.messages_send_message;
+    if (response.requestMethod != expectedMethod) {
       return;
     }
 
@@ -3635,9 +3632,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     if (response == null || connection == null || appShellModel == null || !appShellModel.authorized) {
       return;
     }
-    if (handlePendingPeerActionUpdate(response)) {
-      return;
-    }
+    handlePendingPeerActionUpdate(response);
     if (tryApplyDirectShortUpdate(response)) {
       return;
     }
@@ -3656,20 +3651,18 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     requestUpdatesDifference("Fetching Telegram updates catch-up...");
   }
 
-  private boolean handlePendingPeerActionUpdate(Response response) {
+  private void handlePendingPeerActionUpdate(Response response) {
     boolean joined;
     String detail;
     int route;
 
-    if (response == null || appShellModel == null) {
-      return false;
+    if (!(response instanceof RPCResponse)) {
+      return;
     }
-    if (pendingPeerActionType != PEER_ACTION_JOIN && pendingPeerActionType != PEER_ACTION_LEAVE) {
-      return false;
-    }
-    if (pendingPeerActionStartedAtMs == 0 ||
-        (System.currentTimeMillis() - pendingPeerActionStartedAtMs) > 15000L) {
-      return false;
+    int method = ((RPCResponse)response).requestMethod;
+    if (!((method == CombinatorIds.channels_join_channel && pendingPeerActionType == PEER_ACTION_JOIN) ||
+          (method == CombinatorIds.channels_leave_channel && pendingPeerActionType == PEER_ACTION_LEAVE))) {
+      return;
     }
     if (response.type != CombinatorIds.updates &&
         response.type != CombinatorIds.updates_combined &&
@@ -3677,7 +3670,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
         response.type != CombinatorIds.update_short_message &&
         response.type != CombinatorIds.update_short_chat_message &&
         response.type != CombinatorIds.updates_too_long) {
-      return false;
+      return;
     }
 
     joined = pendingPeerActionType == PEER_ACTION_JOIN;
@@ -3698,7 +3691,48 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
       pendingRouteAfterDialogs = route;
     }
     requestDialogsInBackground(detail);
-    return true;
+  }
+
+  private boolean handleOperationRpcError(RPCResponse result, int code, String message) {
+    int method = result.requestMethod;
+    if (method == CombinatorIds.messages_send_message || method == CombinatorIds.messages_forward_messages) {
+      return handleOutboundRpcError(code, message);
+    }
+    if (method == CombinatorIds.messages_read_history || method == CombinatorIds.channels_read_history) {
+      return handleReadHistoryRpcError(code, message);
+    }
+    if (method == CombinatorIds.messages_search) {
+      return handleMessageSearchRpcError(code, message);
+    }
+    if (method == CombinatorIds.contacts_search) {
+      return handleDiscoveryRpcError(code, message);
+    }
+    if (method == CombinatorIds.messages_delete_messages || method == CombinatorIds.channels_delete_messages) {
+      return handleDeleteRpcError(code, message);
+    }
+    if (method == CombinatorIds.upload_get_file) {
+      return handleMediaRpcError(result.operationId(), code, message);
+    }
+    if (method == CombinatorIds.users_get_full_user || method == CombinatorIds.messages_get_full_chat ||
+        method == CombinatorIds.channels_get_full_channel || method == CombinatorIds.channels_join_channel ||
+        method == CombinatorIds.channels_leave_channel || method == CombinatorIds.messages_request_encryption ||
+        method == CombinatorIds.messages_accept_encryption || method == CombinatorIds.messages_discard_encryption) {
+      return handlePeerRpcError(method, code, message);
+    }
+    if (method == CombinatorIds.messages_get_history) {
+      clearPendingHistoryState();
+      appShellModel.onReaderFailure("History failed: RPC " + Integer.toString(code) + ": " + message);
+    } else if (method == CombinatorIds.messages_get_dialogs) {
+      appShellModel.onReaderFailure("Dialogs failed: RPC " + Integer.toString(code) + ": " + message);
+    } else if (method == CombinatorIds.updates_get_state) {
+      syncStateRequestInFlight = false;
+    } else if (method == CombinatorIds.updates_get_difference) {
+      differenceRequestInFlight = false;
+    } else if (method == CombinatorIds.updates_get_channel_difference) {
+      channelDifferenceRequestInFlight = false;
+      pendingChannelDifferencePeerId = 0;
+    }
+    return false;
   }
 
   private boolean handleOutboundRpcError(int errorCode, String errorMessage) {
@@ -3750,34 +3784,38 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     return true;
   }
 
-  private boolean handlePeerRpcError(int errorCode, String errorMessage) {
-    boolean peerInfoPending;
-    boolean peerActionVisible;
-    boolean peerActionPending;
-
+  private boolean handlePeerRpcError(int method, int errorCode, String errorMessage) {
     if (appShellModel == null || appShellScreen == null) {
       return false;
     }
-
-    peerInfoPending = pendingPeerInfoKind != DialogListModel.PEER_UNKNOWN && pendingPeerInfoId != 0;
-    peerActionPending = pendingPeerActionType != PEER_ACTION_NONE &&
-      pendingPeerActionKind != DialogListModel.PEER_UNKNOWN &&
-      pendingPeerActionId != 0;
-    peerActionVisible =
-      appShellModel.router.currentScreen == AppShellModel.SCREEN_PEER &&
-      appShellModel.peer.peerId != 0 &&
-      (appShellModel.peer.status == PeerActionStateModel.STATUS_ACTION ||
-        appShellModel.peer.status == PeerActionStateModel.STATUS_PENDING_SECRET);
-
-    if (!peerInfoPending && !peerActionVisible && !peerActionPending) {
-      return false;
+    int kind;
+    long peerId;
+    if (method == CombinatorIds.users_get_full_user || method == CombinatorIds.messages_get_full_chat ||
+        method == CombinatorIds.channels_get_full_channel) {
+      kind = method == CombinatorIds.users_get_full_user ? DialogListModel.PEER_USER :
+        (method == CombinatorIds.messages_get_full_chat ? DialogListModel.PEER_CHAT : DialogListModel.PEER_CHANNEL);
+      if (pendingPeerInfoKind != kind || pendingPeerInfoId == 0) {
+        return true;
+      }
+      peerId = pendingPeerInfoId;
+      clearPendingPeerInfo();
+    } else {
+      int action = method == CombinatorIds.channels_join_channel ? PEER_ACTION_JOIN :
+        (method == CombinatorIds.channels_leave_channel ? PEER_ACTION_LEAVE :
+          (method == CombinatorIds.messages_discard_encryption ? PEER_ACTION_SECRET_DISCARD : PEER_ACTION_SECRET));
+      if (pendingPeerActionType != action || pendingPeerActionId == 0) {
+        return true;
+      }
+      kind = pendingPeerActionKind;
+      peerId = pendingPeerActionId;
+      clearPendingPeerAction();
     }
-
-    clearPendingPeerInfo();
-    clearPendingPeerAction();
-    appShellModel.notePeerError("Peer action failed: RPC " +
-      Integer.toString(errorCode) + ": " + errorMessage);
-    appShellScreen.showPeer();
+    if (appShellModel.peer.peerKind == kind && appShellModel.peer.peerId == peerId &&
+        appShellModel.router.currentScreen == AppShellModel.SCREEN_PEER) {
+      appShellModel.notePeerError("Peer action failed: RPC " +
+        Integer.toString(errorCode) + ": " + errorMessage);
+      appShellScreen.showPeer();
+    }
     return true;
   }
 
@@ -3803,16 +3841,17 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     return true;
   }
 
-  private boolean handleMediaRpcError(int errorCode, String errorMessage) {
-    if (appShellModel == null || appShellScreen == null || pendingMediaMessageId == 0) {
-      return false;
+  private synchronized boolean handleMediaRpcError(long operationId, int errorCode, String errorMessage) {
+    if (appShellModel == null || appShellScreen == null || operationId == 0 ||
+        operationId != pendingMediaOperationId) {
+      return true;
     }
 
     failActiveMediaDownload("Save failed: RPC " + Integer.toString(errorCode) + ": " + errorMessage);
     return true;
   }
 
-  private void maybeStartQueuedMediaDownload() {
+  private synchronized void maybeStartQueuedMediaDownload() {
     MediaPlanQueue.Entry entry;
 
     if (connection == null || appShellModel == null || pendingMediaMessageId != 0) {
@@ -3872,7 +3911,8 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     appShellModel.updateMediaSummary();
     appShellModel.activeDetail = "Saving media for " + entry.peerTitle + "...";
     appShellScreen.showCurrent();
-    (new SendUploadGetFile(pendingMediaReference, 0, MEDIA_DOWNLOAD_CHUNK_BYTES)).send(connection);
+    pendingMediaOperationId = (new SendUploadGetFile(pendingMediaReference, 0,
+      MEDIA_DOWNLOAD_CHUNK_BYTES)).sendTracked(connection);
   }
 
   private void failMediaEntry(MediaPlanQueue.Entry entry, String detail) {
@@ -3906,7 +3946,21 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     }
   }
 
-  private void clearPendingMediaDownload() {
+  private synchronized void interruptMediaDownload() {
+    if (pendingMediaMessageId != 0 && appShellModel != null) {
+      appShellModel.mediaQueue.markFailed(pendingMediaPeerKind, pendingMediaPeerId,
+        pendingMediaMessageId, "Download interrupted. Save the media again after reconnecting.");
+      appShellModel.updateMediaSummary();
+    }
+    clearPendingMediaDownload();
+  }
+
+  private synchronized void clearPendingMediaDownload() {
+    MTProtoConnection active = connection;
+    if (active != null && pendingMediaOperationId != 0) {
+      active.cancelRpcRequest(CombinatorIds.upload_get_file);
+    }
+    pendingMediaOperationId = 0;
     pendingMediaPeerKind = DialogListModel.PEER_UNKNOWN;
     pendingMediaPeerId = 0;
     pendingMediaMessageId = 0;
@@ -3916,12 +3970,14 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     pendingMediaExpectedBytes = 0;
   }
 
-  private void applyMediaFile(RPCResponse response) {
+  private synchronized void applyMediaFile(RPCResponse response) {
     RecieveUploadFile upload;
     byte[] data;
     byte[] exact;
 
-    if (appShellModel == null || appShellScreen == null || pendingMediaMessageId == 0) {
+    if (appShellModel == null || appShellScreen == null || pendingMediaOperationId == 0 ||
+        response.requestMethod != CombinatorIds.upload_get_file ||
+        response.operationId() != pendingMediaOperationId) {
       return;
     }
 
@@ -3938,6 +3994,10 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     }
 
     data = upload.bytes;
+    if (data.length > MEDIA_DOWNLOAD_CHUNK_BYTES) {
+      failActiveMediaDownload("Telegram returned more media data than requested.");
+      return;
+    }
     if (data.length > 0) {
       if (pendingMediaBuffer == null ||
           data.length > pendingMediaBuffer.length - pendingMediaBufferLength) {
@@ -3960,16 +4020,24 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     if (data.length == MEDIA_DOWNLOAD_CHUNK_BYTES &&
         pendingMediaBufferLength < MEDIA_DOWNLOAD_MAX_BYTES &&
         (pendingMediaExpectedBytes <= 0 || pendingMediaBufferLength < pendingMediaExpectedBytes)) {
-      (new SendUploadGetFile(
+      pendingMediaOperationId = (new SendUploadGetFile(
         pendingMediaReference,
         pendingMediaBufferLength,
         MEDIA_DOWNLOAD_CHUNK_BYTES
-      )).send(connection);
+      )).sendTracked(connection);
       return;
     }
 
     if (pendingMediaBufferLength <= 0) {
       failActiveMediaDownload("No media payload was returned.");
+      return;
+    }
+    if (pendingMediaExpectedBytes > 0 && pendingMediaBufferLength != pendingMediaExpectedBytes) {
+      failActiveMediaDownload("Media ended before its expected size.");
+      return;
+    }
+    if (pendingMediaExpectedBytes <= 0 && data.length == MEDIA_DOWNLOAD_CHUNK_BYTES) {
+      failActiveMediaDownload("Media reached the device cache limit before it ended.");
       return;
     }
 
@@ -3979,14 +4047,17 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
       exact = new byte[pendingMediaBufferLength];
       System.arraycopy(pendingMediaBuffer, 0, exact, 0, pendingMediaBufferLength);
     }
-    pendingMediaBuffer = null;
-    appShellModel.mediaQueue.markReadyOwned(
+    if (!appShellModel.mediaQueue.markReadyOwned(
       pendingMediaPeerKind,
       pendingMediaPeerId,
       pendingMediaMessageId,
       exact,
       pendingMediaExpectedBytes
-    );
+    )) {
+      failActiveMediaDownload("The completed media could not be cached.");
+      return;
+    }
+    pendingMediaBuffer = null;
     appShellModel.updateMediaSummary();
     appShellModel.activeDetail = "Saved " + Integer.toString(pendingMediaBufferLength) + " bytes into the bounded media cache.";
     clearPendingMediaDownload();
@@ -4389,7 +4460,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     appShellScreen.showCurrent();
   }
 
-  public void clearMediaQueue() {
+  public synchronized void clearMediaQueue() {
     if (appShellModel == null || appShellScreen == null) {
       return;
     }
@@ -4782,6 +4853,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     MTProtoConnection oldConnection;
 
     synchronized (this) {
+      reconnectRetryRequest = null;
       ++connectionGeneration;
       oldConnection = connection;
       connection = null;

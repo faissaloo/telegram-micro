@@ -33,7 +33,11 @@ public final class SendUploadGetFile extends SendEncrypted {
   }
 
   public void send(MTProtoConnection sender) {
-    super.send(sender, true, true);
+    sendTracked(sender);
+  }
+
+  public long sendTracked(MTProtoConnection sender) {
+    return sender.sendEncryptedPayload(message_data.end(), true, true, true);
   }
 
   public static byte[] serializeLocation(MediaReference reference) {

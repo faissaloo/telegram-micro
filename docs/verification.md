@@ -21,6 +21,7 @@ TelegramMicro separates deterministic offline proof from production-account and 
 ## Change-to-proof matrix
 
 - Parser/TL/transport changes need malformed, truncated, oversized, and unknown-shape regressions where applicable.
+- RPC routing changes need a canceled and replaced request, a late result, a callback that issues a follow-up, and a rejection matched by both message ID and sequence number. Keep retry ownership stable after transport reissue and test requests that carry no retry payload.
 - PTS-bearing mutation acknowledgements need contiguous, duplicate/stale, and gap cases for both cloud and channel state.
 - Outbound-message recovery needs peer/payload/context coherence, exact nonzero `random_id` reuse, duplicate pending-row repair, corrupt warm-state rejection, and both catch-up-before-retry and retry-before-ack callback orders.
 - Authentication/crypto changes need local reference comparison, transcript/nonce failure tests, and the full offline gate.

@@ -54,6 +54,7 @@ public class MTProtoConnection {
     public final byte[] payload;
     public final boolean contentRelated;
     public final boolean includeHeader;
+    long firstMessageId;
 
     public PendingRetryRequest(byte[] payload, boolean contentRelated, boolean includeHeader) {
       this.payload = payload;
@@ -91,11 +92,13 @@ public class MTProtoConnection {
   public boolean bootstrap_request_inflight = false;
   public boolean direct_authorized_restore = false;
   public boolean restored_session_prepared = false;
-  private byte[] pending_retry_payload = null;
-  private boolean pending_retry_content_related = false;
-  private boolean pending_retry_include_header = true;
+  private final RpcRequestTracker rpcRequests = new RpcRequestTracker();
   
   public Hashtable callbacks; //hash by combinator_id of hash by callback id
+
+  /** Allows a deterministic transport fixture to supply its own wire sink. */
+  protected MTProtoConnection() {
+  }
   
   //Constructor for the default port
   public MTProtoConnection(String ip, String authHelpUrl, SecureRandomPlus randomNumberGenerator) throws IOException {
@@ -262,7 +265,7 @@ public class MTProtoConnection {
     current_password_state = null;
     last_pong = null;
     clearFutureSalts();
-    clearPendingRetryRequest();
+    rpcRequests.clear();
     direct_authorized_restore = false;
     restored_session_prepared = false;
   }
@@ -305,16 +308,33 @@ public class MTProtoConnection {
     current_password_state = null;
     last_pong = null;
     clearFutureSalts();
-    clearPendingRetryRequest();
+    rpcRequests.clear();
     setBlankMTProtoHeader();
     direct_authorized_restore = false;
     restored_session_prepared = false;
   }
 
-  public void clearPendingRetryRequest() {
-    pending_retry_payload = null;
-    pending_retry_content_related = false;
-    pending_retry_include_header = true;
+  public synchronized void cancelRpcRequest(int method) {
+    rpcRequests.cancel(method);
+  }
+
+  public void dispatchRpcResult(long requestId, byte[] encodedResult, int resultOffset) {
+    int method;
+    PendingRetryRequest retry;
+    synchronized (this) {
+      method = rpcRequests.method(requestId);
+      if (method == 0) {
+        return;
+      }
+      retry = rpcRequests.retire(requestId);
+    }
+
+    // Only these login methods can carry a retry across a DC change.
+    if (method != CombinatorIds.send_code && method != CombinatorIds.sign_in &&
+        method != CombinatorIds.upload_get_file) {
+      retry = null;
+    }
+    trigger_callbacks(RPCResponse.fromBytes(encodedResult, resultOffset, requestId, method, retry));
   }
 
   public void clearFutureSalts() {
@@ -426,82 +446,77 @@ public class MTProtoConnection {
     }
   }
 
-  public void sendEncryptedPayload(byte[] payload, boolean trackRetry, boolean contentRelated) {
-    sendEncryptedPayload(payload, trackRetry, contentRelated, true);
+  public synchronized long sendEncryptedPayload(byte[] payload, boolean trackRetry,
+      boolean contentRelated, boolean includeHeader) {
+    if (payload == null || payload.length < 4) {
+      throw new IllegalArgumentException("Encrypted payload requires a constructor.");
+    }
+    PendingRetryRequest retry = null;
+    if (trackRetry) {
+      ProtocolLimits.requireLength(payload.length, RpcRequestTracker.MAX_RETRY_BYTES, "RPC retry");
+      byte[] payloadCopy = new byte[payload.length];
+      System.arraycopy(payload, 0, payloadCopy, 0, payload.length);
+      retry = new PendingRetryRequest(payloadCopy, contentRelated, includeHeader);
+    }
+    return enqueueEncryptedPayload(payload, contentRelated, includeHeader, retry);
   }
 
-  public void sendEncryptedPayload(byte[] payload, boolean trackRetry, boolean contentRelated, boolean includeHeader) {
-    byte[] encodedPayload;
-
-    if (payload == null) {
-      throw new IllegalArgumentException("Encrypted payload is required.");
-    }
-
+  private long enqueueEncryptedPayload(byte[] payload, boolean contentRelated,
+      boolean includeHeader, PendingRetryRequest retry) {
     updateServerSaltFromFutureSalts();
-
-    if (trackRetry) {
-      pending_retry_payload = new byte[payload.length];
-      System.arraycopy(payload, 0, pending_retry_payload, 0, payload.length);
-      pending_retry_content_related = contentRelated;
-      pending_retry_include_header = includeHeader;
-    }
-
-    encodedPayload = includeHeader
-      ? (new Serializer())
-          .append_raw_bytes(getMTProtoHeader())
-          .append_raw_bytes(payload)
-          .end()
+    byte[] encodedPayload = includeHeader
+      ? (new Serializer()).append_raw_bytes(getMTProtoHeader()).append_raw_bytes(payload).end()
       : payload;
 
-    (new EncryptedRequest(
-      encodedPayload
-    )).send(this, contentRelated);
+    long id = nextClientMessageId();
+    int seqNo = wireSeqNo(seq_no, contentRelated);
+    TCPRequest frame = (new EncryptedRequest(encodedPayload)).frame(this, id, seqNo);
+    if ((contentRelated && includeHeader) || retry != null) {
+      if (retry != null && retry.firstMessageId == 0) {
+        retry.firstMessageId = id;
+      }
+      rpcRequests.register(id, seqNo, Decode.Little.int_decode(payload, 0), retry);
+    }
+    try {
+      send(frame);
+    } catch (RuntimeException failed) {
+      rpcRequests.retire(id);
+      throw failed;
+    }
+    nextWireSeqNo(contentRelated);
+    return id;
   }
 
-  public boolean retryPendingRequest() {
-    if (pending_retry_payload == null) {
+  public synchronized boolean retryRejectedRequest(long id, int seqNo,
+      boolean hasNewSalt, long newSalt) {
+    PendingRetryRequest retry = rpcRequests.retry(id, seqNo);
+    if (retry == null) {
       return false;
     }
-
-    sendEncryptedPayload(
-      pending_retry_payload,
-      false,
-      pending_retry_content_related,
-      pending_retry_include_header
-    );
+    noteRejectedMessageId(id);
+    if (hasNewSalt) {
+      clearFutureSalts();
+      server_salt = newSalt;
+    }
+    enqueueEncryptedPayload(retry.payload, retry.contentRelated, retry.includeHeader, retry);
     return true;
   }
 
-  public PendingRetryRequest capturePendingRetryRequest() {
-    byte[] payloadCopy;
-
-    if (pending_retry_payload == null) {
-      return null;
-    }
-
-    payloadCopy = new byte[pending_retry_payload.length];
-    System.arraycopy(pending_retry_payload, 0, payloadCopy, 0, payloadCopy.length);
-    return new PendingRetryRequest(
-      payloadCopy,
-      pending_retry_content_related,
-      pending_retry_include_header
-    );
+  public synchronized void sendMigrationRetry(PendingRetryRequest retry) {
+    enqueueEncryptedPayload(retry.payload, retry.contentRelated, retry.includeHeader, retry);
   }
 
-  public void restorePendingRetryRequest(PendingRetryRequest request) {
-    clearPendingRetryRequest();
-    if (request == null || request.payload == null) {
-      return;
+  public synchronized boolean completeDirectRequest(long id, int method) {
+    if (rpcRequests.method(id) != method) {
+      return false;
     }
-
-    pending_retry_payload = new byte[request.payload.length];
-    System.arraycopy(request.payload, 0, pending_retry_payload, 0, request.payload.length);
-    pending_retry_content_related = request.contentRelated;
-    pending_retry_include_header = request.includeHeader;
+    rpcRequests.retire(id);
+    return true;
   }
-  
+
   public void close() throws IOException {
     connection_open = false;
+    rpcRequests.clear();
     message_send_thread.close();
     message_recieve_thread.close();
     api_connection.close();
@@ -546,7 +561,7 @@ public class MTProtoConnection {
   
   public long handshake_start = 0; //benchmarking
   public void begin_handshake() {
-    clearPendingRetryRequest();
+    rpcRequests.clear();
     bootstrap_request_inflight = false;
     direct_authorized_restore = false;
     restored_session_prepared = false;
@@ -571,7 +586,7 @@ public class MTProtoConnection {
       return;
     }
 
-    clearPendingRetryRequest();
+    rpcRequests.clear();
     if (session_id == 0) {
       session_id = random_number_generator.nextLong();
       if (session_id == 0) {

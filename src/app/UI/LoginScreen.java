@@ -249,32 +249,6 @@ public class LoginScreen implements CommandListener {
     rebuild();
   }
 
-  public MTProtoConnection.PendingRetryRequest capturePendingRetryRequest() {
-    if (bundledCredentials.isConfigured() &&
-        state.submittedPhoneNumber != null &&
-        state.submittedPhoneNumber.length() > 0 &&
-        (state.phoneCodeHash == null || state.phoneCodeHash.length() == 0)) {
-      return new MTProtoConnection.PendingRetryRequest(
-        (new SendSendCode(state.submittedPhoneNumber, bundledCredentials.apiId, bundledCredentials.apiHash)).message_data.end(),
-        true,
-        true
-      );
-    }
-    if (state.submittedPhoneNumber != null &&
-        state.submittedPhoneNumber.length() > 0 &&
-        state.phoneCodeHash != null &&
-        state.phoneCodeHash.length() > 0 &&
-        state.submittedLoginCode != null &&
-        state.submittedLoginCode.length() > 0) {
-      return new MTProtoConnection.PendingRetryRequest(
-        (new SendSignIn(state.submittedPhoneNumber, state.phoneCodeHash, state.submittedLoginCode)).message_data.end(),
-        true,
-        true
-      );
-    }
-    return null;
-  }
-
   private static String trimOrEmpty(String value) {
     if (value == null) {
       return "";

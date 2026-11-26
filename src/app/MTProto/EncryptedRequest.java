@@ -18,15 +18,9 @@ public class EncryptedRequest {
     this.message_data = message_data;
   }
 
-  public void send(MTProtoConnection sender) {
-    send(sender, false);
-  }
-
-  public void send(MTProtoConnection sender, boolean content_related) {
+  TCPRequest frame(MTProtoConnection sender, long message_id, int seq_no) {
     //https://core.telegram.org/mtproto/description#encrypted-message-encrypted-data
     //https://core.telegram.org/mtproto/description#protocol-description
-    long message_id = sender.nextClientMessageId();
-    int seq_no = sender.nextWireSeqNo(content_related);
     byte[] unencrypted_data = (new ByteArrayPlus())
       .append_long(sender.server_salt)
       .append_long(sender.session_id)
@@ -83,6 +77,6 @@ public class EncryptedRequest {
       .append_raw_bytes(encrypted_data)
       .toByteArray();
     
-    (new TCPRequest(encrypted_message)).send(sender);
+    return new TCPRequest(encrypted_message);
   }
 }

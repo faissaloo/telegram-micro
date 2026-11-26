@@ -40,7 +40,8 @@ public class HandleRecieveGzipPacked extends MTProtoCallback {
         inflating = true;
         Gzip.gunzip(input_stream, output_stream);
         byte[] unpacked = output_stream.toByteArray();
-        connection.trigger_callbacks(RPCResponse.from_bytes(unpacked));
+        connection.trigger_callbacks(RPCResponse.fromBytes(unpacked, 0,
+          message.requestId, message.requestMethod, message.retryRequest));
       } catch (IOException e) {
         System.out.println(e);
       } finally {

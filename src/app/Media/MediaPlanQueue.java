@@ -197,11 +197,12 @@ public final class MediaPlanQueue {
     return true;
   }
 
-  /** Stores a caller-owned, exact-length media buffer without another copy. */
+  /** Stores a complete caller-owned media buffer without another copy. */
   public boolean markReadyOwned(int peerKind, long peerId, int messageId, byte[] data, int expectedBytes) {
     Entry entry = entryFor(peerKind, peerId, messageId);
 
-    if (entry == null || data == null || data.length <= 0 || data.length > DATA_BYTES_MAX) {
+    if (entry == null || data == null || data.length <= 0 || data.length > DATA_BYTES_MAX ||
+        (expectedBytes > 0 && data.length != expectedBytes)) {
       return false;
     }
     clearStoredDataExcept(entry);

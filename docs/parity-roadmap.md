@@ -28,7 +28,7 @@ These states are independent. A parser can be unit verified while the end-to-end
 | Text send | One bounded immutable in-flight compose job, exact `random_id` retry, and pre-resend `updateMessageID` reconciliation. A server row received before its acknowledgement absorbs the optimistic row. | Add a fault-injected transport trace and live/device proof. |
 | Reconnect/catch-up | Session restore, difference/channel-difference, PTS-continuity checks, and fallback foundations | More gap/too-long/unknown-update traces and device radio-loss proof |
 | Failure visibility | Bounded failure log/status surfaces | Make every P0 terminal failure actionable without exposing secrets |
-| RPC response identity | The envelope parses `req_msg_id`, and the result handler currently dispatches by response constructor | Match responses and retries to the request ID. Prove cancellation followed by a late result, and a callback that queues a follow-up RPC before returning. These cases affect media and other operations that share result constructors. |
+| RPC response identity | Per connection, track 12 request IDs and at most 8 KiB of retry payloads. A matched result retires its own slot before dispatch. Shared result types use the originating method, and a canceled media operation rejects late data and errors. | Exercise live DC migration, bad-salt recovery, and the overlapping sync/download paths on device. |
 
 P0 is complete only when the exact release artifact passes the real-device checklist for fresh login and restored-session read/send/recovery. That evidence does not exist merely because emulator lanes pass.
 
@@ -36,12 +36,12 @@ P0 is complete only when the exact release artifact passes the real-device check
 
 1. Build a curated fixture corpus for currently observed config, auth, dialogs, messages, updates, and RPC errors. Record constructor IDs and reference provenance without storing secrets.
 2. For every parser family, cover unknown constructor, truncation, excessive count/length, allocation refusal, and conservative recovery.
-3. Exercise DC migration/export-import authorization and media DC behavior within the connection budget. A login migration retry must expire with its bootstrap attempt so a later manual reconnect cannot send an earlier login request.
+3. Exercise DC migration/export-import authorization and media DC behavior within the connection budget. Prove the migration retry is confined to the failed request and expires with its bootstrap attempt on live and device lanes.
 4. Extend outbound fault injection from deterministic model/restart invariants to transport callback traces and live radio-loss evidence.
 5. Define durable-state compatibility windows and explicit reset/re-auth behavior for unsupported migrations.
 6. Add long-running bounded-state soak tests that assert capacities and lack of progressive retained growth.
 7. Expand the default-ideal J2ME conformance corpus, then add vendor runtime quirks only from the probe and provenance contract in [runtime-emulation.md](runtime-emulation.md). Current vendor profiles are identity-only.
-8. Validate media completion against the expected length and reject a short terminal chunk that leaves a known-size download incomplete.
+8. Exercise complete and interrupted same-DC downloads on device. Known-size completion requires the exact length. Unknown-size completion requires a short final chunk within the cache budget.
 
 ## P2: device-suitable usability
 

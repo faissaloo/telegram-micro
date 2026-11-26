@@ -298,6 +298,20 @@ public class ReaderStateModel {
     return changed;
   }
 
+  public boolean isMessageProtected(int peerKind, long peerId, int messageId) {
+    HistorySlot slot = findHistorySlot(peerKind, peerId);
+    int index = slot == null ? -1 : messageIndexById(slot.messages, messageId);
+    return index >= 0 && slot.messages.items[index].protectedContent;
+  }
+
+  public void protectMessage(int peerKind, long peerId, int messageId) {
+    HistorySlot slot = findHistorySlot(peerKind, peerId);
+    int index = slot == null ? -1 : messageIndexById(slot.messages, messageId);
+    if (index >= 0) {
+      slot.messages.items[index].protectedContent = true;
+    }
+  }
+
   public boolean selectNextDialog() {
     boolean changed = dialogs.selectNext();
     if (changed) {
@@ -636,6 +650,7 @@ public class ReaderStateModel {
       int appliedDateSeconds = dateSeconds > 0
         ? dateSeconds
         : slot.messages.items[messageIndex].dateSeconds;
+      boolean protectedContent = slot.messages.items[messageIndex].protectedContent;
 
       slot.messages.items[messageIndex].set(
         messageId,
@@ -649,6 +664,7 @@ public class ReaderStateModel {
         mediaRef,
         appliedDateSeconds
       );
+      slot.messages.items[messageIndex].protectedContent = protectedContent;
       updateDialogPreviewFromSlot(peerKind, peerId, slot);
       slot.messages.selectLast();
       if (isSelectedPeer(peerKind, peerId) ||
@@ -813,6 +829,7 @@ public class ReaderStateModel {
     if (slot != null) {
       messageIndex = messageIndexById(slot.messages, messageId);
       if (messageIndex >= 0) {
+        boolean protectedContent = slot.messages.items[messageIndex].protectedContent;
         sender = outgoing
           ? "YOU"
           : peers.titleOrFallback(
@@ -831,6 +848,7 @@ public class ReaderStateModel {
           mediaRef,
           dateSeconds > 0 ? dateSeconds : slot.messages.items[messageIndex].dateSeconds
         );
+        slot.messages.items[messageIndex].protectedContent = protectedContent;
         updateDialogPreviewFromSlot(peerKind, peerId, slot);
         if (isSelectedPeer(peerKind, peerId) ||
             (historyPeerKind == peerKind && historyPeerId == peerId)) {
@@ -1440,6 +1458,7 @@ public class ReaderStateModel {
         targetMessage.outgoing = sourceMessage.outgoing;
         targetMessage.pending = sourceMessage.pending;
         targetMessage.hasMedia = sourceMessage.hasMedia;
+        targetMessage.protectedContent = sourceMessage.protectedContent;
         targetMessage.dateSeconds = sourceMessage.dateSeconds;
         targetMessage.mediaRef.copyFrom(sourceMessage.mediaRef);
       }
@@ -1542,6 +1561,7 @@ public class ReaderStateModel {
           sourceMessage.mediaRef,
           sourceMessage.dateSeconds
         );
+        targetSlot.messages.items[j].protectedContent = sourceMessage.protectedContent;
       }
     }
 

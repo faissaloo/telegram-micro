@@ -272,9 +272,14 @@ public class ReaderContext {
 
   private static byte[] unsupportedMediaMessageWithConstructor(
     int constructor, int messageId, byte[] fromPeer, byte[] peer) {
+    return unsupportedMediaMessageWithConstructor(constructor, messageId, fromPeer, peer, 0);
+  }
+
+  private static byte[] unsupportedMediaMessageWithConstructor(
+    int constructor, int messageId, byte[] fromPeer, byte[] peer, int extraFlags) {
     return (new Serializer())
       .append_int(constructor)
-      .append_int((1 << 8) | (1 << 9))
+      .append_int((1 << 8) | (1 << 9) | extraFlags)
       .append_int(0)
       .append_int(messageId)
       .append_raw_bytes(fromPeer)
@@ -807,7 +812,8 @@ public class ReaderContext {
       byte[] body = (new Serializer())
         .append_raw_bytes(vector(new byte[][] {
           textUserMessage(90, 2001L, 3001L, "hi"),
-          unsupportedUserMediaMessage(91, 2001L, 3001L)
+          unsupportedMediaMessageWithConstructor(ReaderResultParser.TG_MESSAGE_COMPAT_ID,
+            91, peerUser(2001L), peerUser(3001L), 1 << 26)
         }))
         .append_raw_bytes(vector(new byte[][] {}))
         .append_raw_bytes(vector(new byte[][] {}))
@@ -833,11 +839,13 @@ public class ReaderContext {
       expect(reader.history.items[0].messageId, 90);
       expect(reader.history.items[0].dateSeconds, 1700000000);
       expect(reader.history.items[0].hasMedia, false);
+      expect(reader.history.items[0].protectedContent, false);
       expect(reader.history.items[1].sender, "Bob");
       expect(reader.history.items[1].text, "DOCUMENT");
       expect(reader.history.items[1].messageId, 91);
       expect(reader.history.items[1].dateSeconds, 1700000001);
       expect(reader.history.items[1].hasMedia, true);
+      expect(reader.history.items[1].protectedContent, true);
       expect(reader.historyPeerKind, DialogListModel.PEER_USER);
       expect(reader.historyPeerId, 3001L);
     }

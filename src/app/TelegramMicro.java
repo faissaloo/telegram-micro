@@ -2487,6 +2487,12 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
       maybeResumeInterruptedOutbound();
       return;
     }
+    for (int i = 0; i < appShellModel.reader.history.count; ++i) {
+      reader.MessageListModel.Item item = appShellModel.reader.history.items[i];
+      if (item.protectedContent) {
+        blockProtectedMedia(pendingHistoryPeerKind, pendingHistoryPeerId, item.messageId);
+      }
+    }
     clearPendingHistoryState();
     if (response.type == CombinatorIds.messages_messages_not_modified) {
       appShellModel.finishHistoryUnchanged();
@@ -3003,6 +3009,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
         }
 
         if (applied) {
+          applyMessageProtection(event);
           anyApplied = true;
           noteChannelLiveUpdate(event.peerKind, event.peerId, event.pts);
           if (event.peerKind != DialogListModel.PEER_UNKNOWN && event.peerId != 0) {
@@ -3259,6 +3266,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
         }
 
         if (applied) {
+          applyMessageProtection(event);
           anyApplied = true;
           noteChannelLiveUpdate(event.peerKind, event.peerId, difference.pts);
           if (event.peerKind != DialogListModel.PEER_UNKNOWN && event.peerId != 0) {
@@ -3459,6 +3467,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
         }
 
         if (applied) {
+          applyMessageProtection(event);
           anyApplied = true;
           noteChannelLiveUpdate(event.peerKind, event.peerId, event.pts);
           if (event.pts != 0) {
@@ -3582,6 +3591,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     }
 
     ensureSyncState();
+    applyMessageProtection(wrapped);
     syncState.noteShortUpdate(
       wrapped.pts != 0 ? wrapped.pts : syncState.pts,
       wrapped.date != 0 ? wrapped.date : syncState.date
@@ -3839,6 +3849,24 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     return true;
   }
 
+  private void applyMessageProtection(ReaderResultParser.LiveMessageEvent event) {
+    if (event.protectedContent) {
+      appShellModel.reader.protectMessage(event.peerKind, event.peerId, event.messageId);
+      blockProtectedMedia(event.peerKind, event.peerId, event.messageId);
+    }
+  }
+
+  private synchronized void blockProtectedMedia(int peerKind, long peerId, int messageId) {
+    if (pendingMediaMessageId == messageId && pendingMediaPeerKind == peerKind &&
+        pendingMediaPeerId == peerId) {
+      clearPendingMediaDownload();
+    }
+    if (appShellModel.mediaQueue.markFailed(peerKind, peerId, messageId,
+        "Telegram does not allow saving this media.")) {
+      appShellModel.updateMediaSummary();
+    }
+  }
+
   private synchronized void maybeStartQueuedMediaDownload() {
     MediaPlanQueue.Entry entry;
 
@@ -3860,6 +3888,10 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
 
   private void startMediaDownload(MediaPlanQueue.Entry entry) {
     if (entry == null || connection == null || appShellModel == null) {
+      return;
+    }
+    if (appShellModel.reader.isMessageProtected(entry.peerKind, entry.peerId, entry.messageId)) {
+      failMediaEntry(entry, "Telegram does not allow saving this media.");
       return;
     }
     if (!entry.mediaRef.usable()) {

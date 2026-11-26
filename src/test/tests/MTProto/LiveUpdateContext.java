@@ -53,9 +53,13 @@ public class LiveUpdateContext {
   }
 
   private static byte[] textMessage(int messageId, long fromPeerId, long peerId, String text) {
+    return textMessage(messageId, fromPeerId, peerId, text, 0);
+  }
+
+  private static byte[] textMessage(int messageId, long fromPeerId, long peerId, String text, int extraFlags) {
     return (new Serializer())
       .append_int(ReaderResultParser.TG_MESSAGE_ID)
-      .append_int(1 << 8)
+      .append_int((1 << 8) | extraFlags)
       .append_int(0)
       .append_int(messageId)
       .append_raw_bytes(peerUser(fromPeerId))
@@ -266,7 +270,7 @@ public class LiveUpdateContext {
       ReaderResultParser.LiveMessageEvent event = new ReaderResultParser.LiveMessageEvent();
       byte[] body = (new Serializer())
         .append_int(CombinatorIds.update_new_message)
-        .append_raw_bytes(textMessage(501, 1001L, 1001L, "wrapped"))
+        .append_raw_bytes(textMessage(501, 1001L, 1001L, "wrapped", 1 << 26))
         .append_int(902)
         .append_int(1)
         .append_int(1700000002)
@@ -280,6 +284,7 @@ public class LiveUpdateContext {
       expect(event.senderPeerId, 1001L);
       expect(event.messageId, 501);
       expect(event.text, "wrapped");
+      expect(event.protectedContent, true);
       expect(event.pts, 902);
       expect(event.date, 1700000002);
     }

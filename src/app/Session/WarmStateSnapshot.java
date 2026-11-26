@@ -89,6 +89,7 @@ public final class WarmStateSnapshot {
   }
 
   public static final class MessageEntry {
+    public boolean protectedContent = false;
     public int messageId = 0;
     public String sender = "";
     public String text = "";
@@ -111,6 +112,7 @@ public final class WarmStateSnapshot {
       outgoing = false;
       pending = false;
       hasMedia = false;
+      protectedContent = false;
     }
   }
 

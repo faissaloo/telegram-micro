@@ -279,6 +279,7 @@ public final class ReaderResultParser {
     public final MediaReference mediaRef = new MediaReference();
     public boolean outgoing = false;
     public boolean hasMedia = false;
+    public boolean protectedContent = false;
 
     public void clear() {
       kind = KIND_NONE;
@@ -298,6 +299,7 @@ public final class ReaderResultParser {
       mediaRef.clear();
       outgoing = false;
       hasMedia = false;
+      protectedContent = false;
     }
   }
 
@@ -515,6 +517,7 @@ public final class ReaderResultParser {
       out.mediaInfo = message.mediaInfo;
       out.outgoing = message.outgoing;
       out.hasMedia = message.hasMedia;
+      out.protectedContent = message.protectedContent;
       lastError = "";
       return true;
     } catch (IllegalArgumentException e) {
@@ -1194,6 +1197,7 @@ public final class ReaderResultParser {
         lastError = "History capacity exceeded.";
         return false;
       }
+      state.history.items[state.history.count - 1].protectedContent = message.protectedContent;
     }
 
     state.historyPeerKind = peerKind;
@@ -1685,6 +1689,7 @@ public final class ReaderResultParser {
     event.mediaRef.copyFrom(message.mediaRef);
     event.outgoing = message.outgoing;
     event.hasMedia = message.hasMedia;
+    event.protectedContent = message.protectedContent;
   }
 
   private MessageScratch findMessage(int messageId, int count) {
@@ -2088,6 +2093,7 @@ public final class ReaderResultParser {
 
     out.id = reader.readInt();
     out.outgoing = (flags & (1 << 1)) != 0;
+    out.protectedContent = !service && (flags & (1 << 26)) != 0;
     if ((flags & (1 << 8)) != 0) {
       parsePeerRef(reader, out.fromPeer);
       out.hasFromPeer = true;
@@ -4450,6 +4456,7 @@ public final class ReaderResultParser {
     final MediaReference mediaRef = new MediaReference();
     boolean hasMedia = false;
     boolean outgoing = false;
+    boolean protectedContent = false;
 
     void clear() {
       id = 0;
@@ -4463,6 +4470,7 @@ public final class ReaderResultParser {
       mediaRef.clear();
       hasMedia = false;
       outgoing = false;
+      protectedContent = false;
     }
 
     void copyFrom(MessageScratch other) {
@@ -4477,6 +4485,7 @@ public final class ReaderResultParser {
       mediaRef.copyFrom(other.mediaRef);
       hasMedia = other.hasMedia;
       outgoing = other.outgoing;
+      protectedContent = other.protectedContent;
     }
 
     String previewText() {

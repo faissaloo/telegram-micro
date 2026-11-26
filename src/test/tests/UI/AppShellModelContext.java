@@ -561,6 +561,10 @@ public class AppShellModelContext {
       expect(shell.compose.contextMode, compose.ComposeStateModel.CONTEXT_FORWARD);
       expect(shell.compose.forwardMessageId, 10);
       expect(shell.activeDetail, "Forward the selected message to News.");
+      shell.reader.protectMessage(DialogListModel.PEER_USER, 1, 10);
+      expect(shell.beginComposeForward(99L), false);
+      expect(shell.router.currentScreen, AppShellModel.SCREEN_COMPOSE);
+      expect(shell.compose.lastRandomId, 0L);
     }
   }
 
@@ -632,6 +636,15 @@ public class AppShellModelContext {
       shell.appendHistoryMessage(11, "Alice", "", false, false, true, "PHOTO", "640x400", ref);
       shell.finishHistoryLoad();
 
+      shell.reader.protectMessage(DialogListModel.PEER_USER, 2, 11);
+      expect(shell.reader.isMessageProtected(DialogListModel.PEER_USER, 1, 11), false);
+      shell.reader.protectMessage(DialogListModel.PEER_USER, 1, 11);
+      expect(shell.prepareForwardSelectedMessage(), false);
+      expect(shell.canPlanSelectedMessageMedia(), false);
+      expect(shell.selectedMessageMediaPolicy(), "PROTECTED");
+      expect(shell.planSelectedMessageMedia(), false);
+      expect(shell.mediaQueue.count, 0);
+      shell.reader.history.items[0].protectedContent = false;
       expect(shell.canPlanSelectedMessageMedia(), true);
       expect(shell.selectedMessageMediaPolicy(), "SAVE");
       expect(shell.planSelectedMessageMedia(), true);

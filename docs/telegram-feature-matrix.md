@@ -72,7 +72,7 @@ Prefer work with high everyday frequency, recovery or compliance value, existing
 | Scheduled messages | absent | `defer`; requires another history surface and scheduling UX. |
 | Silent send / send as | absent | `defer`; secondary options after ordinary send is proven. |
 | Message effects | absent | `metadata`; never animate on the target. |
-| Protected/no-forward content | parser flag not modeled | `next`; disable forward/save and explain why. |
+| Protected/no-forward content | `partial`; history and live updates honor per-message `noforwards`, preserve it in cached history, and block forwarding or saving known protected media | `next`; add chat-/peer-wide policy and policy-change updates. |
 | Saved Messages | may appear as an ordinary dialog | `later`; label self-chat and keep normal bounded behavior. |
 | Imported messages/takeout/export | absent | `defer`; desktop-class storage workflow. |
 | Fact checks | skipped | `metadata`; show a short marker and bounded text when safely parsed. |
@@ -193,7 +193,7 @@ Prefer work with high everyday frequency, recovery or compliance value, existing
 
 ## Current ordered implementation queue
 
-1. Model protected-content restrictions before offering forward/save actions.
+1. Extend message-level protection to chat-/peer-wide restrictions and policy-change updates.
 2. Add bounded DC auth export/import, then cross-DC media download.
 3. Add a small constructor/fixture corpus and long-session capacity soak.
 4. Investigate sponsored-message requirements before stronger channel claims.

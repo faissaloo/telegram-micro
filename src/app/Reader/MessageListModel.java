@@ -20,6 +20,7 @@ public class MessageListModel {
     public boolean outgoing = false;
     public boolean pending = false;
     public boolean hasMedia = false;
+    public boolean protectedContent = false;
 
     public void set(int messageId, String sender, String text, boolean outgoing, boolean pending, boolean hasMedia) {
       set(messageId, sender, text, outgoing, pending, hasMedia, "", "", null, 0);
@@ -77,6 +78,7 @@ public class MessageListModel {
       this.outgoing = outgoing;
       this.pending = pending;
       this.hasMedia = hasMedia;
+      this.protectedContent = false;
     }
 
     public void copyFrom(Item other) {
@@ -96,6 +98,7 @@ public class MessageListModel {
         other.mediaRef,
         other.dateSeconds
       );
+      protectedContent = other.protectedContent;
     }
 
     public void clear() {
@@ -109,6 +112,7 @@ public class MessageListModel {
       outgoing = false;
       pending = false;
       hasMedia = false;
+      protectedContent = false;
     }
 
     public String mediaSummary() {

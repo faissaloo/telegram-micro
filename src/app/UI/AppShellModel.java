@@ -618,6 +618,9 @@ public class AppShellModel {
     if ("LINK".equals(message.mediaLabel) && selectedMessageMediaExternalTarget().length() > 0) {
       return "OPEN";
     }
+    if (message.protectedContent) {
+      return "PROTECTED";
+    }
     if (message.messageId == 0) {
       return "WAIT";
     }
@@ -640,6 +643,9 @@ public class AppShellModel {
         return "Open this link through the device browser.";
       }
       return "This link preview has no usable browser target yet.";
+    }
+    if (message.protectedContent) {
+      return "Telegram does not allow saving this media.";
     }
     if (message.messageId == 0) {
       return "Wait until this media message is fully synced before saving it.";
@@ -680,6 +686,7 @@ public class AppShellModel {
 
     return message != null &&
       message.hasMedia &&
+      !message.protectedContent &&
       message.messageId != 0 &&
       message.mediaRef.usable() &&
       !"LINK".equals(message.mediaLabel);
@@ -706,6 +713,10 @@ public class AppShellModel {
     }
     if ("LINK".equals(message.mediaLabel)) {
       activeDetail = "Links should be opened externally instead of queued.";
+      return false;
+    }
+    if (message.protectedContent) {
+      activeDetail = "Telegram does not allow saving this media.";
       return false;
     }
     if (message.messageId == 0) {
@@ -1291,6 +1302,10 @@ public class AppShellModel {
       activeDetail = "Select a message before forwarding.";
       return false;
     }
+    if (message.protectedContent) {
+      activeDetail = "Telegram does not allow forwarding this message.";
+      return false;
+    }
     if (message.messageId == 0) {
       activeDetail = "This message cannot be forwarded yet.";
       return false;
@@ -1417,6 +1432,10 @@ public class AppShellModel {
     }
     if (!compose.hasForwardSource()) {
       activeDetail = "No forward source is selected.";
+      return false;
+    }
+    if (isComposeForwardProtected()) {
+      activeDetail = "Telegram does not allow forwarding this message.";
       return false;
     }
     if (targetPeerKind == DialogListModel.PEER_UNKNOWN || targetPeerId == 0) {
@@ -1569,10 +1588,19 @@ public class AppShellModel {
           isForward && hasCoherentForwardOutboundPayload()));
   }
 
+  private boolean isComposeForwardProtected() {
+    return compose.hasForwardSource() && reader.isMessageProtected(
+      compose.forwardFromPeerKind, compose.forwardFromPeerId, compose.forwardMessageId);
+  }
+
   public boolean resumeInterruptedComposeSend(long randomId) {
     String pendingText;
 
     if (!hasRecoverableOutboundSend() || randomId == 0 || randomId != compose.lastRandomId) {
+      return false;
+    }
+    if (isComposeForwardProtected()) {
+      activeDetail = "Telegram does not allow resending this forward.";
       return false;
     }
 

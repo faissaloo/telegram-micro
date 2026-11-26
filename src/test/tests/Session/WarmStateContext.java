@@ -255,6 +255,7 @@ public class WarmStateContext {
       WarmStateSnapshot snapshot = shell.captureWarmState();
       byte[] encoded;
 
+      snapshot.historySlots[0].messages[0].protectedContent = true;
       snapshot.loginPhoneNumber = "+15555550123";
       snapshot.loginPhoneCodeHash = "hash123";
       snapshot.loginCodeSentAtMillis = 123456789L;
@@ -278,6 +279,8 @@ public class WarmStateContext {
       expect(decoded.historySlotCount, 1);
       expect(decoded.historySlots[0].messageCount, 2);
       expect(decoded.historySlots[0].messages[0].dateSeconds, 1700000000);
+      expect(decoded.historySlots[0].messages[0].protectedContent, true);
+      expect(decoded.historySlots[0].messages[1].protectedContent, false);
       expect(decoded.historySlots[0].messages[1].pending, true);
       expect(decoded.composeText, "draft warm state");
       expect(decoded.composeStatus, compose.ComposeStateModel.STATUS_SENDING);
@@ -298,6 +301,7 @@ public class WarmStateContext {
       AppShellModel restored = new AppShellModel();
       WarmStateSnapshot snapshot = source.captureWarmState();
 
+      snapshot.historySlots[0].messages[0].protectedContent = true;
       restored.onResumeDetected();
       restored.applyWarmState(snapshot, true);
 
@@ -311,6 +315,7 @@ public class WarmStateContext {
       expect(restored.reader.secretChats.findByPeer(reader.DialogListModel.PEER_USER, 1).pendingKeyData, new byte[] {1, 2, 3, 4});
       expect(restored.reader.history.count, 2);
       expect(restored.reader.history.items[0].dateSeconds, 1700000000);
+      expect(restored.reader.history.items[0].protectedContent, true);
       expect(restored.reader.history.items[1].pending, true);
       expect(restored.compose.text, "draft warm state");
       expect(restored.outbound.phase, OutboundRecoveryState.PHASE_IN_FLIGHT);

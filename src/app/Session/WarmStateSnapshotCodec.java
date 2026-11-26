@@ -114,7 +114,8 @@ public final class WarmStateSnapshotCodec {
         out.append_int(
           (message.outgoing ? 1 : 0) |
           ((message.pending ? 1 : 0) << 1) |
-          ((message.hasMedia ? 1 : 0) << 2)
+          ((message.hasMedia ? 1 : 0) << 2) |
+          ((message.protectedContent ? 1 : 0) << 3)
         );
         out.append_int(message.dateSeconds);
         appendString(out, message.sender, MessageListModel.SENDER_MAX);
@@ -1261,6 +1262,7 @@ public final class WarmStateSnapshotCodec {
         message.outgoing = (flags & 1) != 0;
         message.pending = (flags & 2) != 0;
         message.hasMedia = (flags & 4) != 0;
+        message.protectedContent = (flags & 8) != 0;
         message.sender = readString(data, MessageListModel.SENDER_MAX, offset);
         if (message.sender == null) {
           return -1;

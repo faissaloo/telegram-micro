@@ -230,6 +230,9 @@ final class HistoryCanvas extends Canvas {
     if (item.pending) {
       return "pending";
     }
+    if (item.protectedContent) {
+      return "protected";
+    }
     if (!item.outgoing || item.messageId <= 0) {
       return "";
     }

@@ -101,7 +101,9 @@ final class HistoryCanvas extends Canvas {
     g.drawString(model.selectedDialogTitle(), metrics.contentX, 6, Graphics.TOP | Graphics.LEFT);
     g.setFont(bodyFont);
     g.setColor(ShellTheme.TEXT_MUTED);
-    g.drawString(model.readerSummary, metrics.contentX, 8 + headerFont.getHeight(), Graphics.TOP | Graphics.LEFT);
+    g.drawString(model.reader.isPeerProtected(model.reader.historyPeerKind, model.reader.historyPeerId)
+      ? "Protected chat: no forward/save" : model.readerSummary,
+      metrics.contentX, 8 + headerFont.getHeight(), Graphics.TOP | Graphics.LEFT);
 
     if (model.reader.loadingHistory) {
       drawEmptyStateCard(g, width, height, "Loading history...", "Fetching the recent message window for the selected dialog.");

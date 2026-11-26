@@ -256,6 +256,7 @@ public class WarmStateContext {
       byte[] encoded;
 
       snapshot.historySlots[0].messages[0].protectedContent = true;
+      snapshot.peers[1].forwardPolicy = reader.PeerDirectory.FORWARD_PROTECTED;
       snapshot.loginPhoneNumber = "+15555550123";
       snapshot.loginPhoneCodeHash = "hash123";
       snapshot.loginCodeSentAtMillis = 123456789L;
@@ -272,6 +273,7 @@ public class WarmStateContext {
       expect(decoded.secretChatCount, 1);
       expect(decoded.peers[0].accessHash, 0x1122334455667788L);
       expect(decoded.peers[0].username, "alice");
+      expect(decoded.peers[1].forwardPolicy, reader.PeerDirectory.FORWARD_PROTECTED);
       expect(decoded.secretChats[0].chatId, 44);
       expect(decoded.secretChats[0].state, reader.SecretChatDirectory.STATE_WAITING);
       expect(decoded.secretChats[0].keyFingerprint, 0x1122334455667788L);
@@ -302,6 +304,7 @@ public class WarmStateContext {
       WarmStateSnapshot snapshot = source.captureWarmState();
 
       snapshot.historySlots[0].messages[0].protectedContent = true;
+      snapshot.peers[1].forwardPolicy = reader.PeerDirectory.FORWARD_PROTECTED;
       restored.onResumeDetected();
       restored.applyWarmState(snapshot, true);
 
@@ -310,6 +313,7 @@ public class WarmStateContext {
       expect(restored.reader.peers.count, 2);
       expect(restored.reader.secretChats.count, 1);
       expect(restored.reader.peers.find(reader.DialogListModel.PEER_CHANNEL, 2).username, "builders");
+      expect(restored.reader.isPeerProtected(reader.DialogListModel.PEER_CHANNEL, 2), true);
       expect(restored.reader.secretChats.findByPeer(reader.DialogListModel.PEER_USER, 1).chatId, 44);
       expect(restored.reader.secretChats.findByPeer(reader.DialogListModel.PEER_USER, 1).keyFingerprint, 0x1122334455667788L);
       expect(restored.reader.secretChats.findByPeer(reader.DialogListModel.PEER_USER, 1).pendingKeyData, new byte[] {1, 2, 3, 4});

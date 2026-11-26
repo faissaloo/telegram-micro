@@ -79,7 +79,8 @@ public class ReaderStateModel {
   }
 
   public void beginDialogsLoad() {
-    peers.clear();
+    // The response replaces this bounded directory after parsing. Keep known
+    // peer policies while the refresh is in flight or returns a placeholder.
     channelSync.clear();
     dialogs.clear();
     clearHistoryCache();
@@ -298,7 +299,15 @@ public class ReaderStateModel {
     return changed;
   }
 
+  public boolean isPeerProtected(int peerKind, long peerId) {
+    PeerDirectory.Item peer = peers.find(peerKind, peerId);
+    return peer != null && peer.forwardPolicy == PeerDirectory.FORWARD_PROTECTED;
+  }
+
   public boolean isMessageProtected(int peerKind, long peerId, int messageId) {
+    if (isPeerProtected(peerKind, peerId)) {
+      return true;
+    }
     HistorySlot slot = findHistorySlot(peerKind, peerId);
     int index = slot == null ? -1 : messageIndexById(slot.messages, messageId);
     return index >= 0 && slot.messages.items[index].protectedContent;
@@ -1396,6 +1405,7 @@ public class ReaderStateModel {
       target.accessHash = source.accessHash;
       target.hasAccessHash = source.hasAccessHash;
       target.minAccessHash = source.minAccessHash;
+      target.forwardPolicy = source.forwardPolicy;
       target.title = source.title;
       target.username = source.username;
     }
@@ -1505,7 +1515,8 @@ public class ReaderStateModel {
         source.hasAccessHash,
         source.minAccessHash,
         source.title,
-        source.username
+        source.username,
+        source.forwardPolicy
       );
     }
 

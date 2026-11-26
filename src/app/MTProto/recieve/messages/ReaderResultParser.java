@@ -1110,6 +1110,7 @@ public final class ReaderResultParser {
         throw new IllegalArgumentException("Dialogs payload did not fully parse.");
       }
 
+      scratchPeers.retainMissingForwardPolicies(state.peers);
       if (!state.peers.copyFrom(scratchPeers)) {
         lastError = "Peer directory capacity exceeded during dialog load.";
         return false;
@@ -2031,7 +2032,8 @@ public final class ReaderResultParser {
         (flags & (1 << 13)) != 0,
         (flags & (1 << 12)) != 0,
         title,
-        username
+        username,
+        (flags & (1 << 27)) != 0 ? PeerDirectory.FORWARD_PROTECTED : PeerDirectory.FORWARD_ALLOWED
       );
       return;
     }
@@ -2058,7 +2060,8 @@ public final class ReaderResultParser {
       skipChatBannedRights(reader);
     }
 
-    peers.upsertIdentity(DialogListModel.PEER_CHAT, chatId, 0, false, false, title, "");
+    peers.upsertIdentity(DialogListModel.PEER_CHAT, chatId, 0, false, false, title, "",
+      (flags & (1 << 25)) != 0 ? PeerDirectory.FORWARD_PROTECTED : PeerDirectory.FORWARD_ALLOWED);
   }
 
   private void parseMessageObject(TLReader reader, MessageScratch out) {

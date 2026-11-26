@@ -1731,17 +1731,11 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
 
     for (i = 0; i < source.count; ++i) {
       PeerDirectory.Item peer = source.items[i];
-      if (appShellModel.reader.peers.upsertIdentity(
-          peer.peerKind,
-          peer.peerId,
-          peer.accessHash,
-          peer.hasAccessHash,
-          peer.minAccessHash,
-          peer.title,
-          peer.username)) {
+      if (appShellModel.reader.peers.upsert(peer)) {
         merged += 1;
       }
     }
+    blockProtectedPeerMedia();
     return merged;
   }
 
@@ -2427,6 +2421,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
       appShellScreen.showCurrent();
       return;
     }
+    blockProtectedPeerMedia();
     if (response.type == CombinatorIds.messages_dialogs_not_modified) {
       appShellModel.finishDialogsUnchanged();
       System.out.println("DIALOGS READY: unchanged");
@@ -2487,6 +2482,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
       maybeResumeInterruptedOutbound();
       return;
     }
+    blockProtectedPeerMedia();
     for (int i = 0; i < appShellModel.reader.history.count; ++i) {
       reader.MessageListModel.Item item = appShellModel.reader.history.items[i];
       if (item.protectedContent) {
@@ -2556,6 +2552,7 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
         "Message search response was rejected: " + readerParser.lastError()
       );
     } else {
+      blockProtectedPeerMedia();
       appShellModel.onMessageSearchReady();
       System.out.println("MESSAGE SEARCH READY: count=" +
         Integer.toString(appShellModel.messageSearch.results.count));
@@ -2877,17 +2874,12 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
 
     for (i = 0; i < batch.peers.count; ++i) {
       peer = batch.peers.items[i];
-      if (!appShellModel.reader.peers.upsertIdentity(
-          peer.peerKind,
-          peer.peerId,
-          peer.accessHash,
-          peer.hasAccessHash,
-          peer.minAccessHash,
-          peer.title,
-          peer.username)) {
+      if (!appShellModel.reader.peers.upsert(peer)) {
+        blockProtectedPeerMedia();
         return false;
       }
     }
+    blockProtectedPeerMedia();
     return true;
   }
 
@@ -3847,6 +3839,21 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
 
     failActiveMediaDownload("Save failed: RPC " + Integer.toString(errorCode) + ": " + errorMessage);
     return true;
+  }
+
+  private synchronized void blockProtectedPeerMedia() {
+    if (pendingMediaMessageId != 0 &&
+        appShellModel.reader.isPeerProtected(pendingMediaPeerKind, pendingMediaPeerId)) {
+      blockProtectedMedia(pendingMediaPeerKind, pendingMediaPeerId, pendingMediaMessageId);
+    }
+    MediaPlanQueue queue = appShellModel.mediaQueue;
+    for (int i = 0; i < queue.count; ++i) {
+      MediaPlanQueue.Entry entry = queue.items[i];
+      if (appShellModel.reader.isPeerProtected(entry.peerKind, entry.peerId) &&
+          entry.status != MediaPlanQueue.STATUS_FAILED) {
+        blockProtectedMedia(entry.peerKind, entry.peerId, entry.messageId);
+      }
+    }
   }
 
   private void applyMessageProtection(ReaderResultParser.LiveMessageEvent event) {

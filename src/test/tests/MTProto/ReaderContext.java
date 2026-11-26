@@ -133,7 +133,11 @@ public class ReaderContext {
   }
 
   private static byte[] channel(long channelId, long accessHash, String title, String username) {
-    int flags = (1 << 13);
+    return channel(channelId, accessHash, title, username, 0);
+  }
+
+  private static byte[] channel(long channelId, long accessHash, String title, String username, int extraFlags) {
+    int flags = (1 << 13) | extraFlags;
 
     if (username != null && username.length() > 0) {
       flags |= (1 << 6);
@@ -1435,8 +1439,8 @@ public class ReaderContext {
       return "Can parse messages.dialogsSlice channel payloads";
     }
 
-    public void test() throws TestFailureException {
-      byte[] body = (new Serializer())
+    private byte[] slice(byte[] channelRecord) {
+      return (new Serializer())
         .append_int(1)
         .append_raw_bytes(vector(new byte[][] {
           channelDialog(4001L, 201, 6)
@@ -1445,12 +1449,16 @@ public class ReaderContext {
           textMessage(201, peerUser(2001L), peerChannel(4001L), "Broadcast")
         }))
         .append_raw_bytes(vector(new byte[][] {
-          channel(4001L, 0x0102030405060708L, "News Feed", "newsfeed")
+          channelRecord
         }))
         .append_raw_bytes(vector(new byte[][] {
           user(2001L, 0x1111111111111111L, "Poster")
         }))
         .end();
+    }
+
+    public void test() throws TestFailureException {
+      byte[] body = slice(channel(4001L, 0x0102030405060708L, "News Feed", "newsfeed", 1 << 27));
       ReaderStateModel reader = new ReaderStateModel(4, 4);
       ReaderResultParser parser = new ReaderResultParser(
         reader.dialogs.capacity(),
@@ -1470,6 +1478,23 @@ public class ReaderContext {
       expect(reader.dialogs.items[0].title, "News Feed");
       expect(reader.dialogs.items[0].preview, "Broadcast");
       expect(reader.dialogs.items[0].unreadCount, 6);
+      expect(reader.isPeerProtected(DialogListModel.PEER_CHANNEL, 4001L), true);
+
+      byte[] forbidden = (new Serializer()).append_int(ReaderResultParser.TG_CHANNEL_FORBIDDEN_ID)
+        .append_int(0).append_long(4001L).append_long(0x0102030405060708L)
+        .append_string("News Feed").end();
+      reader.beginDialogsLoad();
+      expect(reader.isPeerProtected(DialogListModel.PEER_CHANNEL, 4001L), true);
+      expect(parser.applyDialogs(new RPCResponse(CombinatorIds.messages_dialogs_slice, slice(forbidden)), reader), true);
+      expect(reader.isPeerProtected(DialogListModel.PEER_CHANNEL, 4001L), true);
+
+      byte[] allowed = slice(channel(4001L, 0x0102030405060708L, "News Feed", "newsfeed", 1 << 12));
+      byte[] truncated = new byte[allowed.length - 1];
+      System.arraycopy(allowed, 0, truncated, 0, truncated.length);
+      expect(parser.applyDialogs(new RPCResponse(CombinatorIds.messages_dialogs_slice, truncated), reader), false);
+      expect(reader.isPeerProtected(DialogListModel.PEER_CHANNEL, 4001L), true);
+      expect(parser.applyDialogs(new RPCResponse(CombinatorIds.messages_dialogs_slice, allowed), reader), true);
+      expect(reader.isPeerProtected(DialogListModel.PEER_CHANNEL, 4001L), false);
     }
   }
 

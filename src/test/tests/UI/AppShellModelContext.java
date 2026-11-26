@@ -627,7 +627,7 @@ public class AppShellModelContext {
       AppShellModel shell = new AppShellModel();
 
       shell.onAuthorized();
-      shell.appendLocalDialog(DialogListModel.PEER_USER, 1, "Alice", "PHOTO 640x400", 0, true);
+      shell.appendLocalDialog(DialogListModel.PEER_CHAT, 1, "Group", "PHOTO 640x400", 0, true);
       shell.finishLocalDialogsLoad();
       shell.selectDialog(0);
       shell.beginHistoryLoadForSelected();
@@ -636,15 +636,17 @@ public class AppShellModelContext {
       shell.appendHistoryMessage(11, "Alice", "", false, false, true, "PHOTO", "640x400", ref);
       shell.finishHistoryLoad();
 
-      shell.reader.protectMessage(DialogListModel.PEER_USER, 2, 11);
-      expect(shell.reader.isMessageProtected(DialogListModel.PEER_USER, 1, 11), false);
-      shell.reader.protectMessage(DialogListModel.PEER_USER, 1, 11);
+      shell.reader.protectMessage(DialogListModel.PEER_CHAT, 2, 11);
+      expect(shell.reader.isMessageProtected(DialogListModel.PEER_CHAT, 1, 11), false);
+      shell.reader.peers.upsertIdentity(DialogListModel.PEER_CHAT, 1, 0, false, false,
+        "Group", "", reader.PeerDirectory.FORWARD_PROTECTED);
       expect(shell.prepareForwardSelectedMessage(), false);
       expect(shell.canPlanSelectedMessageMedia(), false);
       expect(shell.selectedMessageMediaPolicy(), "PROTECTED");
       expect(shell.planSelectedMessageMedia(), false);
       expect(shell.mediaQueue.count, 0);
-      shell.reader.history.items[0].protectedContent = false;
+      shell.reader.peers.upsertIdentity(DialogListModel.PEER_CHAT, 1, 0, false, false,
+        "Group", "", reader.PeerDirectory.FORWARD_ALLOWED);
       expect(shell.canPlanSelectedMessageMedia(), true);
       expect(shell.selectedMessageMediaPolicy(), "SAVE");
       expect(shell.planSelectedMessageMedia(), true);

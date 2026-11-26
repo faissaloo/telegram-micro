@@ -65,12 +65,17 @@ public final class WarmStateSnapshotCodec {
     for (int i = 0; i < snapshot.peerCount && i < snapshot.peers.length; ++i) {
       WarmStateSnapshot.PeerEntry peer = snapshot.peers[i];
 
+      if (peer.forwardPolicy < PeerDirectory.FORWARD_UNKNOWN ||
+          peer.forwardPolicy > PeerDirectory.FORWARD_PROTECTED) {
+        return null;
+      }
       out.append_int(peer.peerKind);
       out.append_long(peer.peerId);
       out.append_long(peer.accessHash);
       out.append_int(
         (peer.hasAccessHash ? 1 : 0) |
-        ((peer.minAccessHash ? 1 : 0) << 1)
+        ((peer.minAccessHash ? 1 : 0) << 1) |
+        (peer.forwardPolicy << 2)
       );
       appendString(out, peer.title, PeerDirectory.TITLE_MAX);
       appendString(out, peer.username, PeerDirectory.USERNAME_MAX);
@@ -955,6 +960,10 @@ public final class WarmStateSnapshotCodec {
       offset += 4;
       peer.hasAccessHash = (flags & 1) != 0;
       peer.minAccessHash = (flags & 2) != 0;
+      peer.forwardPolicy = (flags >>> 2) & 3;
+      if (peer.forwardPolicy > PeerDirectory.FORWARD_PROTECTED) {
+        return -1;
+      }
       peer.title = readString(data, PeerDirectory.TITLE_MAX, offset);
       if (peer.title == null) {
         return -1;

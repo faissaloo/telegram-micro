@@ -594,6 +594,11 @@ public class AppShellModel {
     return reader.selectedMessage();
   }
 
+  private boolean isSelectedMessageProtected(reader.MessageListModel.Item message) {
+    return message.protectedContent || reader.isPeerProtected(
+      reader.historyPeerKind, reader.historyPeerId);
+  }
+
   public boolean canDeleteSelectedMessage() {
     reader.MessageListModel.Item message = reader.selectedMessage();
     return message != null && message.messageId != 0 && !message.pending;
@@ -618,7 +623,7 @@ public class AppShellModel {
     if ("LINK".equals(message.mediaLabel) && selectedMessageMediaExternalTarget().length() > 0) {
       return "OPEN";
     }
-    if (message.protectedContent) {
+    if (isSelectedMessageProtected(message)) {
       return "PROTECTED";
     }
     if (message.messageId == 0) {
@@ -644,7 +649,7 @@ public class AppShellModel {
       }
       return "This link preview has no usable browser target yet.";
     }
-    if (message.protectedContent) {
+    if (isSelectedMessageProtected(message)) {
       return "Telegram does not allow saving this media.";
     }
     if (message.messageId == 0) {
@@ -686,7 +691,7 @@ public class AppShellModel {
 
     return message != null &&
       message.hasMedia &&
-      !message.protectedContent &&
+      !isSelectedMessageProtected(message) &&
       message.messageId != 0 &&
       message.mediaRef.usable() &&
       !"LINK".equals(message.mediaLabel);
@@ -715,7 +720,7 @@ public class AppShellModel {
       activeDetail = "Links should be opened externally instead of queued.";
       return false;
     }
-    if (message.protectedContent) {
+    if (isSelectedMessageProtected(message)) {
       activeDetail = "Telegram does not allow saving this media.";
       return false;
     }
@@ -1302,7 +1307,7 @@ public class AppShellModel {
       activeDetail = "Select a message before forwarding.";
       return false;
     }
-    if (message.protectedContent) {
+    if (isSelectedMessageProtected(message)) {
       activeDetail = "Telegram does not allow forwarding this message.";
       return false;
     }

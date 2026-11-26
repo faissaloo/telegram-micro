@@ -16,6 +16,12 @@ The inventory was reviewed on 2026-07-17 against Telegram's official [API featur
 
 Evidence remains independent: unit, target-VM, offline UI, live Telegram, and physical-device proof must be reported separately.
 
+## What counts as complete for this client
+
+Close each row against an explicit device-sized contract. Implement the usable interaction when the platform can sustain it; use a bounded fallback when only part fits. A metadata fallback is complete only when the user can see what arrived and understand which action is unavailable. A platform exclusion needs a specific missing API or resource constraint. A row marked `later` or `defer` is still open, and parser-only support does not close a row that promises a usable interaction.
+
+Feature work can proceed with deterministic headless target-VM proof while handset verification is pending. Keep device and production evidence as separate release gates.
+
 ## Prioritization rule
 
 Prefer work with high everyday frequency, recovery or compliance value, existing wire data, and deterministic proofability. Penalize resident heap, transient allocation, radio bytes, CPU/crypto cost, interaction depth, and schema churn. A feature that destabilizes login, recent history, text send, or recovery moves down regardless of desktop popularity.
@@ -69,10 +75,11 @@ Prefer work with high everyday frequency, recovery or compliance value, existing
 | Mentions, hashtags, commands, URLs | `partial` text/link metadata | `later`; offer secondary actions only when recognized. |
 | Message links/deep links | absent | `defer`; MIDP platform registration is inconsistent. |
 | Pinned messages | ignored | `later`; compact banner plus bounded navigation. |
+| Standard emoji reactions | counts skipped; add/remove absent | `next`; show a capped summary and offer a small keypad-friendly picker. Keep custom and paid reactions separate. |
 | Scheduled messages | absent | `defer`; requires another history surface and scheduling UX. |
 | Silent send / send as | absent | `defer`; secondary options after ordinary send is proven. |
 | Message effects | absent | `metadata`; never animate on the target. |
-| Protected/no-forward content | `partial`; history and live updates honor per-message `noforwards`, preserve it in cached history, and block forwarding or saving known protected media | `next`; add chat-/peer-wide policy and policy-change updates. |
+| Protected/no-forward content | `partial`; per-message and retained basic-group/channel flags block forward and save. Known policies survive warm restore; authoritative group/channel records can change them. | `next`; private-peer policy and explicit policy-change notifications are still open. |
 | Saved Messages | may appear as an ordinary dialog | `later`; label self-chat and keep normal bounded behavior. |
 | Imported messages/takeout/export | absent | `defer`; desktop-class storage workflow. |
 | Fact checks | skipped | `metadata`; show a short marker and bounded text when safely parsed. |
@@ -141,6 +148,9 @@ Prefer work with high everyday frequency, recovery or compliance value, existing
 | Granular privacy controls | absent | `defer`; large rule editor. |
 | Similar channels/bots | absent | `defer`; discovery is secondary. |
 | Chat folders/filters | absent | `later`; a small server-backed folder list, not duplicated caches. |
+| Archive/unarchive chats | absent | `later`; one bounded archive view and explicit moves. |
+| Pin/unpin chats | absent | `later`; keep Telegram's order within the retained dialog window. |
+| Mark chats unread | absent | `later`; distinguish the manual unread marker from received-message counts. |
 | Top peers/frequent contacts | absent | `defer`; avoid ranking/background state until measured. |
 | Nearby people | absent | `platform-excluded` without reliable location APIs and privacy UX. |
 
@@ -193,7 +203,7 @@ Prefer work with high everyday frequency, recovery or compliance value, existing
 
 ## Current ordered implementation queue
 
-1. Extend message-level protection to chat-/peer-wide restrictions and policy-change updates.
+1. Extend protection to private-peer restrictions and explicit policy-change notifications.
 2. Add bounded DC auth export/import, then cross-DC media download.
 3. Add a small constructor/fixture corpus and long-session capacity soak.
 4. Investigate sponsored-message requirements before stronger channel claims.

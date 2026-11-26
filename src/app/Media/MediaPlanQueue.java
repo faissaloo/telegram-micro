@@ -114,8 +114,10 @@ public final class MediaPlanQueue {
     }
     if (index >= 0) {
       items[index].set(peerKind, peerId, messageId, peerTitle, label, detail, mediaRef);
-      if (items[index].status == STATUS_NONE) {
+      if (items[index].status == STATUS_NONE || items[index].status == STATUS_FAILED) {
         items[index].status = STATUS_QUEUED;
+        items[index].loadedBytes = 0;
+        items[index].expectedBytes = 0;
       }
       return true;
     }

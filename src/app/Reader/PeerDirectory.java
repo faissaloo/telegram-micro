@@ -4,6 +4,9 @@ public class PeerDirectory {
   public static final int DEFAULT_CAPACITY = 48;
   public static final int TITLE_MAX = 48;
   public static final int USERNAME_MAX = 24;
+  public static final int FORWARD_UNKNOWN = 0;
+  public static final int FORWARD_ALLOWED = 1;
+  public static final int FORWARD_PROTECTED = 2;
 
   public static class Item {
     public int peerKind = DialogListModel.PEER_UNKNOWN;
@@ -11,6 +14,7 @@ public class PeerDirectory {
     public long accessHash = 0;
     public boolean hasAccessHash = false;
     public boolean minAccessHash = false;
+    public int forwardPolicy = FORWARD_UNKNOWN;
     public String title = "";
     public String username = "";
 
@@ -20,6 +24,7 @@ public class PeerDirectory {
       accessHash = 0;
       hasAccessHash = false;
       minAccessHash = false;
+      forwardPolicy = FORWARD_UNKNOWN;
       title = "";
       username = "";
     }
@@ -92,6 +97,14 @@ public class PeerDirectory {
     String title,
     String username
   ) {
+    return upsertIdentity(peerKind, peerId, accessHash, hasAccessHash, minAccessHash,
+      title, username, FORWARD_UNKNOWN);
+  }
+
+  public boolean upsertIdentity(
+    int peerKind, long peerId, long accessHash, boolean hasAccessHash,
+    boolean minAccessHash, String title, String username, int forwardPolicy
+  ) {
     Item item = find(peerKind, peerId);
 
     if (item != null) {
@@ -106,6 +119,9 @@ public class PeerDirectory {
       if (username != null) {
         item.username = DialogListModel.limit(username, USERNAME_MAX);
       }
+      if (forwardPolicy != FORWARD_UNKNOWN) {
+        item.forwardPolicy = forwardPolicy;
+      }
       return true;
     }
 
@@ -114,6 +130,7 @@ public class PeerDirectory {
     }
 
     items[count].set(peerKind, peerId, accessHash, hasAccessHash, minAccessHash, title, username);
+    items[count].forwardPolicy = forwardPolicy;
     count += 1;
     return true;
   }
@@ -127,19 +144,29 @@ public class PeerDirectory {
 
     clear();
     for (i = 0; i < other.count; ++i) {
-      Item source = other.items[i];
-      if (!upsertIdentity(
-          source.peerKind,
-          source.peerId,
-          source.accessHash,
-          source.hasAccessHash,
-          source.minAccessHash,
-          source.title,
-          source.username)) {
+      if (!upsert(other.items[i])) {
         return false;
       }
     }
     return true;
+  }
+
+  public boolean upsert(Item source) {
+    return upsertIdentity(source.peerKind, source.peerId, source.accessHash,
+      source.hasAccessHash, source.minAccessHash, source.title, source.username,
+      source.forwardPolicy);
+  }
+
+  public void retainMissingForwardPolicies(PeerDirectory previous) {
+    for (int i = 0; i < count; ++i) {
+      Item item = items[i];
+      if (item.forwardPolicy == FORWARD_UNKNOWN) {
+        Item before = previous.find(item.peerKind, item.peerId);
+        if (before != null) {
+          item.forwardPolicy = before.forwardPolicy;
+        }
+      }
+    }
   }
 
   public String titleOrFallback(int peerKind, long peerId) {

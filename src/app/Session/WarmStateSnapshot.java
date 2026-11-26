@@ -17,6 +17,7 @@ public final class WarmStateSnapshot {
   public static final int LOGIN_CODE_HASH_MAX = 96;
 
   public static final class PeerEntry {
+    public int forwardPolicy = PeerDirectory.FORWARD_UNKNOWN;
     public int peerKind = DialogListModel.PEER_UNKNOWN;
     public long peerId = 0;
     public long accessHash = 0;
@@ -31,6 +32,7 @@ public final class WarmStateSnapshot {
       accessHash = 0;
       hasAccessHash = false;
       minAccessHash = false;
+      forwardPolicy = PeerDirectory.FORWARD_UNKNOWN;
       title = "";
       username = "";
     }

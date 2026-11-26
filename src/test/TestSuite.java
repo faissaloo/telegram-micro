@@ -221,6 +221,7 @@ public class TestSuite {
     TestRunner.register(new AppShellModelContext.InFlightSendKeepsStableComposeWhileBrowsingTest());
     TestRunner.register(new AppShellModelContext.InterruptedSendResumeIsIdempotentTest());
     TestRunner.register(new AppShellModelContext.CatchUpReconcilesInterruptedSendBeforeRetryTest());
+    TestRunner.register(new AppShellModelContext.ShortSendAckRecreatesServerRowTest());
     TestRunner.register(new AppShellModelContext.InterruptedForwardResumeIsIdempotentTest());
     TestRunner.register(new AppShellModelContext.SendCompletionPreservesUnrelatedRouteTest());
     TestRunner.register(new AppShellModelContext.ReplyActionMovesShellIntoComposeTest());

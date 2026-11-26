@@ -22,6 +22,7 @@ public class RecieveUpdateShortSentMessage {
   public static RecieveUpdateShortSentMessage from_rpc_response(RPCResponse response) {
     int offset = 0;
     int flags;
+    int messageId;
     int date;
 
     if (response == null || response.type != CombinatorIds.update_short_sent_message || response.body == null) {
@@ -38,6 +39,10 @@ public class RecieveUpdateShortSentMessage {
       throw new IllegalArgumentException("updateShortSentMessage has unsupported optional fields.");
     }
 
+    messageId = Decode.Little.int_decode(response.body, offset);
+    if (messageId <= 0) {
+      throw new IllegalArgumentException("updateShortSentMessage ID must be positive.");
+    }
     date = Decode.Little.int_decode(response.body, offset + 12);
     if (date < 0) {
       throw new IllegalArgumentException("updateShortSentMessage date must not be negative.");
@@ -45,7 +50,7 @@ public class RecieveUpdateShortSentMessage {
 
     return new RecieveUpdateShortSentMessage(
       ((flags >> 1) & 1) != 0,
-      Decode.Little.int_decode(response.body, offset),
+      messageId,
       Decode.Little.int_decode(response.body, offset + 4),
       Decode.Little.int_decode(response.body, offset + 8),
       date

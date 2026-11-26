@@ -2594,12 +2594,11 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
     if (appShellModel == null) {
       return;
     }
-    if (pendingSendPeerKind == DialogListModel.PEER_UNKNOWN || pendingSendPeerId == 0) {
-      return;
-    }
-    int expectedMethod = appShellModel.compose.hasForwardSource()
-      ? CombinatorIds.messages_forward_messages : CombinatorIds.messages_send_message;
-    if (response.requestMethod != expectedMethod) {
+    if (response.requestMethod != CombinatorIds.messages_send_message ||
+        pendingSendPeerKind != appShellModel.compose.peerKind ||
+        pendingSendPeerId != appShellModel.compose.peerId || pendingSendRandomId == 0 ||
+        pendingSendRandomId != appShellModel.compose.lastRandomId ||
+        !appShellModel.hasRecoverableOutboundSend() || appShellModel.compose.hasForwardSource()) {
       return;
     }
 
@@ -2613,24 +2612,13 @@ public class TelegramMicro extends MIDlet implements AppShellActions, LoginScree
       return;
     }
 
+    if (!appShellModel.reconcileOutboundMessageId(pendingSendRandomId, sent.messageId, sent.date)) {
+      return;
+    }
     ensureSyncState();
     syncState.noteShortSent(sent);
     syncShellRuntimeState();
 
-    if (!appShellModel.reader.markLatestPendingOutboundSent(
-          pendingSendPeerKind,
-          pendingSendPeerId,
-          sent.messageId,
-          sent.date)) {
-      appShellModel.reader.appendOutboundText(
-        pendingSendPeerKind,
-        pendingSendPeerId,
-        "YOU",
-        appShellModel.compose.text,
-        sent.date
-      );
-    }
-    appShellModel.onComposeSent(sent.messageId);
     persistWarmState();
     resumeOutboundAfterDialogs = false;
     outboundResumeSyncReady = false;

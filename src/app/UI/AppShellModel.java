@@ -1462,11 +1462,15 @@ public class AppShellModel {
    * catch-up to settle an ambiguously acknowledged send without another RPC.
    */
   public boolean reconcileOutboundMessageId(long randomId, int messageId) {
+    return reconcileOutboundMessageId(randomId, messageId, 0);
+  }
+
+  public boolean reconcileOutboundMessageId(long randomId, int messageId, int dateSeconds) {
     int peerKind;
     long peerId;
     String pendingText;
 
-    if (messageId <= 0 || randomId == 0 ||
+    if (messageId <= 0 || dateSeconds < 0 || randomId == 0 ||
         !hasRecoverableOutboundSend() || randomId != compose.lastRandomId) {
       return false;
     }
@@ -1478,9 +1482,9 @@ public class AppShellModel {
           ? compose.contextPreview
           : "(empty)")
       : compose.text;
-    if (!reader.markLatestPendingOutboundSent(peerKind, peerId, messageId)) {
+    if (!reader.markLatestPendingOutboundSent(peerKind, peerId, messageId, dateSeconds)) {
       if (!reader.ensurePendingOutboundText(peerKind, peerId, "YOU", pendingText) ||
-          !reader.markLatestPendingOutboundSent(peerKind, peerId, messageId)) {
+          !reader.markLatestPendingOutboundSent(peerKind, peerId, messageId, dateSeconds)) {
         return false;
       }
     }

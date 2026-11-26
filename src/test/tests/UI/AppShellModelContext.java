@@ -388,6 +388,41 @@ public class AppShellModelContext {
     }
   }
 
+  public static class ShortSendAckRecreatesServerRowTest extends Test {
+    public String label() {
+      return "A short send acknowledgement restores an evicted row with its server ID and date";
+    }
+
+    public void test() throws TestFailureException {
+      AppShellModel shell = new AppShellModel();
+      shell.onAuthorized();
+      shell.appendDialog(DialogListModel.PEER_USER, 1, 0x1111222233334444L, true,
+        11, "Alice", "Hello", 0, false);
+      shell.finishLocalDialogsLoad();
+      shell.selectDialog(0);
+      expect(shell.beginComposeSend("still one message", 101L), true);
+
+      shell.beginHistoryLoadForSelected();
+      shell.appendHistoryMessage(10, "Alice", "Earlier message", false, false, false);
+      shell.finishHistoryLoad();
+      shell.navigateStatus();
+      expect(shell.reader.history.count, 1);
+      expect(shell.reconcileOutboundMessageId(102L, 78, 1700000000), false);
+      expect(shell.reconcileOutboundMessageId(101L, 78, -1), false);
+      expect(shell.reader.history.count, 1);
+
+      expect(shell.reconcileOutboundMessageId(101L, 78, 1700000000), true);
+      expect(shell.reconcileOutboundMessageId(101L, 78, 1700000000), false);
+      expect(shell.reader.history.count, 2);
+      expect(shell.reader.history.items[1].messageId, 78);
+      expect(shell.reader.history.items[1].dateSeconds, 1700000000);
+      expect(shell.reader.history.items[1].text, "still one message");
+      expect(shell.reader.history.items[1].pending, false);
+      expect(shell.router.currentScreen, AppShellModel.SCREEN_STATUS);
+      expect(shell.outbound.phase, session.OutboundRecoveryState.PHASE_SENT);
+    }
+  }
+
   public static class InterruptedForwardResumeIsIdempotentTest extends Test {
     public String label() {
       return "Interrupted forward keeps source, destination, and retry identity";

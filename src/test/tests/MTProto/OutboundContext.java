@@ -170,17 +170,23 @@ public class OutboundContext {
 
   public static class RejectNegativeShortSentDateTest extends Test {
     public String label() {
-      return "Send acknowledgements reject negative server dates";
+      return "Send acknowledgements reject negative dates and nonpositive server message IDs";
     }
 
     public void test() throws TestFailureException {
+      expectRejectedAck(77, -1);
+      expectRejectedAck(0, 1700000000);
+      expectRejectedAck(-1, 1700000000);
+    }
+
+    private void expectRejectedAck(int messageId, int date) throws TestFailureException {
       byte[] body = (new Serializer())
         .append_int(CombinatorIds.update_short_sent_message)
         .append_int(1 << 1)
-        .append_int(77)
+        .append_int(messageId)
         .append_int(88)
         .append_int(1)
-        .append_int(-1)
+        .append_int(date)
         .end();
       boolean rejected = false;
 
